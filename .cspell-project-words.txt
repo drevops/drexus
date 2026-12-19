@@ -7,6 +7,7 @@ autoupdate
 backlink
 behat
 behaviour
+bovigo
 browserkit
 browsertest
 bubbleable
@@ -25,6 +26,7 @@ ddev
 dealerdirect
 devpod
 docblocks
+docroot
 drevops
 drexus
 drupalorg

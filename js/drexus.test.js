@@ -4,12 +4,19 @@
  */
 
 describe('Drupal.behaviors.drexus', () => {
-  const settings = { config: { 'node.type.article': { type: 'article', name: 'Article' } }, title: 'My site' };
+  const settings = {
+    config: { 'node.type.article': { type: 'article', name: 'Article' } },
+    title: 'My site',
+  };
 
   beforeEach(() => {
     global.Drupal = {
       behaviors: {},
-      t: (text, args = {}) => Object.keys(args).reduce((result, key) => result.replace(key, args[key]), text),
+      t: (text, args = {}) =>
+        Object.keys(args).reduce(
+          (result, key) => result.replace(key, args[key]),
+          text,
+        ),
     };
     global.drupalSettings = { drexus: settings };
 
@@ -48,7 +55,11 @@ describe('Drupal.behaviors.drexus', () => {
     const element = document.querySelector('[data-drexus-diagram]');
     expect(element.hidden).toBe(false);
     expect(window.Nexus.mount).toHaveBeenCalledTimes(1);
-    expect(window.Nexus.mount).toHaveBeenCalledWith(element, { config: settings.config, title: 'My site', theme: 'light' });
+    expect(window.Nexus.mount).toHaveBeenCalledWith(element, {
+      config: settings.config,
+      title: 'My site',
+      theme: 'light',
+    });
   });
 
   it('mounts Nexus once when the behavior attaches again', () => {
@@ -75,27 +86,32 @@ describe('Drupal.behaviors.drexus', () => {
   it.each([
     ['before Nexus attaches a shadow root', false],
     ['after Nexus attaches a shadow root', true],
-  ])('reports a rejected mount before the element %s', async (_, attachShadow) => {
-    let rejection;
-    window.Nexus = {
-      mount: jest.fn((element) => {
-        if (attachShadow) {
-          element.attachShadow({ mode: 'open' });
-        }
-        rejection = Promise.reject(new Error('Unknown option'));
-        return rejection;
-      }),
-    };
+  ])(
+    'reports a rejected mount before the element %s',
+    async (_, attachShadow) => {
+      let rejection;
+      window.Nexus = {
+        mount: jest.fn((element) => {
+          if (attachShadow) {
+            element.attachShadow({ mode: 'open' });
+          }
+          rejection = Promise.reject(new Error('Unknown option'));
+          return rejection;
+        }),
+      };
 
-    Drupal.behaviors.drexus.attach(document);
-    await rejection.catch(() => {});
-    await Promise.resolve();
+      Drupal.behaviors.drexus.attach(document);
+      await rejection.catch(() => {});
+      await Promise.resolve();
 
-    const element = document.querySelector('[data-drexus-diagram]');
-    expect(element.textContent).toBe('');
-    expect(element.hidden).toBe(true);
-    expect(element.previousElementSibling.textContent).toBe('Nexus could not draw the content model: Unknown option');
-  });
+      const element = document.querySelector('[data-drexus-diagram]');
+      expect(element.textContent).toBe('');
+      expect(element.hidden).toBe(true);
+      expect(element.previousElementSibling.textContent).toBe(
+        'Nexus could not draw the content model: Unknown option',
+      );
+    },
+  );
 
   it('leaves pages without the diagram element alone', () => {
     window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };

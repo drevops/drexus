@@ -31,12 +31,13 @@ class DiagramFunctionalTest extends BrowserTestBase {
    *
    * @param string[]|null $permissions
    *   The permissions of the user who opens the page, or NULL for anonymous.
+   * @param int $expected_status
+   *   The expected HTTP status code.
    */
   #[DataProvider('dataProviderAccess')]
   public function testAccess(?array $permissions, int $expected_status): void {
     if ($permissions !== NULL) {
       $account = $this->drupalCreateUser($permissions);
-      $this->assertNotFalse($account);
       $this->drupalLogin($account);
     }
 
@@ -72,7 +73,6 @@ class DiagramFunctionalTest extends BrowserTestBase {
     $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
 
     $account = $this->drupalCreateUser(['view nexus content model']);
-    $this->assertNotFalse($account);
     $this->drupalLogin($account);
 
     $this->drupalGet('admin/reports/nexus');
@@ -87,7 +87,6 @@ class DiagramFunctionalTest extends BrowserTestBase {
    */
   public function testMenuLink(): void {
     $account = $this->drupalCreateUser(['access administration pages', 'access site reports', 'view nexus content model']);
-    $this->assertNotFalse($account);
     $this->drupalLogin($account);
 
     $this->drupalGet('admin/reports');

@@ -24,6 +24,12 @@ class RequirementsHooksUnitTest extends UnitTestCase {
    *
    * @param array<string, mixed> $structure
    *   The Drupal root's files, in the vfsStream structure.
+   * @param string $expected_value
+   *   The expected requirement value.
+   * @param \Drupal\Core\Extension\Requirement\RequirementSeverity $expected_severity
+   *   The expected requirement severity.
+   * @param bool $expect_description
+   *   Whether the requirement is expected to carry install instructions.
    */
   #[DataProvider('dataProviderRuntimeRequirements')]
   public function testRuntimeRequirements(array $structure, string $expected_value, RequirementSeverity $expected_severity, bool $expect_description): void {

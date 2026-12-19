@@ -26,7 +26,6 @@ class DiagramFunctionalJavascriptTest extends DrexusFunctionalJavascriptTestBase
     $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
 
     $account = $this->drupalCreateUser(['view nexus content model']);
-    $this->assertNotFalse($account);
     $this->drupalLogin($account);
 
     $this->drupalGet('admin/reports/nexus');

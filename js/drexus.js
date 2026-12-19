@@ -10,10 +10,8 @@
    * Nexus can leave an empty shadow root on the element after a failed mount,
    * which hides any text written into the element itself.
    *
-   * @param {HTMLElement} element
-   *   The diagram element.
-   * @param {string} text
-   *   The message text.
+   * @param {HTMLElement} element  The diagram element.
+   * @param {string}      text     The message text.
    */
   function showError(element, text) {
     const message = document.createElement('div');
@@ -34,8 +32,17 @@
 
         const settings = drupalSettings.drexus;
 
-        window.Nexus.mount(element, { config: settings.config, title: settings.title, theme: 'light' }).catch((error) => {
-          showError(element, Drupal.t('Nexus could not draw the content model: @message', { '@message': error.message }));
+        window.Nexus.mount(element, {
+          config: settings.config,
+          title: settings.title,
+          theme: 'light',
+        }).catch((error) => {
+          showError(
+            element,
+            Drupal.t('Nexus could not draw the content model: @message', {
+              '@message': error.message,
+            }),
+          );
         });
       });
     },

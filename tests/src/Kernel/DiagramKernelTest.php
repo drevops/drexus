@@ -51,9 +51,8 @@ class DiagramKernelTest extends KernelTestBase {
     $this->assertSame('text_long', $config['field.storage.node.field_body']['type']);
     $this->assertSame('Body', $config['field.field.node.article.field_body']['label']);
 
-    foreach (array_keys($config) as $name) {
-      $this->assertMatchesRegularExpression('/^(node\.type|taxonomy\.vocabulary|media\.type|paragraphs\.paragraphs_type|block_content\.type|field\.storage|field\.field)\./', $name);
-    }
+    $unexpected_names = preg_grep('/^(node\.type|taxonomy\.vocabulary|media\.type|paragraphs\.paragraphs_type|block_content\.type|field\.storage|field\.field)\./', array_keys($config), PREG_GREP_INVERT);
+    $this->assertSame([], $unexpected_names);
   }
 
   /**
