@@ -14,8 +14,13 @@ NEXUS_VERSION="1.1.0"
 NEXUS_SHA256="cd4196c07245273dc80a2b051fea838ad26b826a0aae2ac6587353a7138edbb0"
 NEXUS_DIR="build/web/libraries/nexus"
 
-if [ -f "${NEXUS_DIR}/dist/nexus.js" ]; then
-  echo "Nexus library is already installed in ${NEXUS_DIR}."
+# Only a completed extraction writes the marker, so a partial or older
+# installation never matches it.
+release_marker="${NEXUS_DIR}/.release"
+release="${NEXUS_VERSION} ${NEXUS_SHA256}"
+
+if [ -f "${release_marker}" ] && [ "$(cat "${release_marker}")" = "${release}" ]; then
+  echo "Nexus ${NEXUS_VERSION} is already installed in ${NEXUS_DIR}."
   exit 0
 fi
 
@@ -39,7 +44,13 @@ if [ "${actual_sha256}" != "${NEXUS_SHA256}" ]; then
   exit 1
 fi
 
-mkdir -p "${NEXUS_DIR}"
-tar -xzf "${archive}" -C "${NEXUS_DIR}"
+staging_dir="${archive_dir}/nexus"
+mkdir -p "${staging_dir}"
+tar -xzf "${archive}" -C "${staging_dir}"
+echo "${release}" > "${staging_dir}/.release"
+
+rm -rf "${NEXUS_DIR}"
+mkdir -p "$(dirname "${NEXUS_DIR}")"
+mv "${staging_dir}" "${NEXUS_DIR}"
 
 echo "Installed Nexus ${NEXUS_VERSION} into ${NEXUS_DIR}."
