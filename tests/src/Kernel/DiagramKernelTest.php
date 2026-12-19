@@ -58,14 +58,10 @@ class DiagramKernelTest extends KernelTestBase {
    * Tests that the status report gets the Nexus library requirement.
    */
   public function testRuntimeRequirementsHook(): void {
-    $requirements = [];
+    $requirements = $this->container->get('module_handler')->invoke('drexus', 'runtime_requirements');
 
-    $this->container->get('module_handler')->invokeAllWith('runtime_requirements', function (callable $hook, string $module) use (&$requirements): void {
-      $requirements[$module] = $hook();
-    });
-
-    $this->assertArrayHasKey('drexus', $requirements);
-    $this->assertArrayHasKey('drexus_nexus_library', $requirements['drexus']);
+    $this->assertIsArray($requirements);
+    $this->assertArrayHasKey('drexus_nexus_library', $requirements);
   }
 
 }
