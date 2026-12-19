@@ -29,6 +29,8 @@ class DiagramKernelTest extends KernelTestBase {
    * Tests that the page hands Nexus the content model config only.
    */
   public function testDiagramConfig(): void {
+    $this->installEntitySchema('node');
+
     $this->config('system.site')->set('name', 'Drexus test site')->save();
 
     NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
