@@ -5,7 +5,7 @@
 
 ((Drupal, drupalSettings, once) => {
   /**
-   * Shows an error message before the diagram element.
+   * Shows an error message in place of the diagram element.
    *
    * Nexus can leave an empty shadow root on the element after a failed mount,
    * which hides any text written into the element itself.
@@ -21,6 +21,7 @@
     message.setAttribute('role', 'alert');
     message.textContent = text;
     element.before(message);
+    element.hidden = true;
   }
 
   Drupal.behaviors.drexus = {

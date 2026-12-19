@@ -46,6 +46,7 @@ describe('Drupal.behaviors.drexus', () => {
     Drupal.behaviors.drexus.attach(document);
 
     const element = document.querySelector('[data-drexus-diagram]');
+    expect(element.hidden).toBe(false);
     expect(window.Nexus.mount).toHaveBeenCalledTimes(1);
     expect(window.Nexus.mount).toHaveBeenCalledWith(element, { config: settings.config, title: 'My site', theme: 'light' });
   });
@@ -62,7 +63,10 @@ describe('Drupal.behaviors.drexus', () => {
   it('reports a missing Nexus library before the element', () => {
     Drupal.behaviors.drexus.attach(document);
 
-    const message = document.querySelector('[data-drexus-diagram]').previousElementSibling;
+    const element = document.querySelector('[data-drexus-diagram]');
+    expect(element.hidden).toBe(true);
+
+    const message = element.previousElementSibling;
     expect(message.getAttribute('role')).toBe('alert');
     expect(message.classList.contains('messages--error')).toBe(true);
     expect(message.textContent).toBe('The Nexus library is not installed.');
@@ -89,6 +93,7 @@ describe('Drupal.behaviors.drexus', () => {
 
     const element = document.querySelector('[data-drexus-diagram]');
     expect(element.textContent).toBe('');
+    expect(element.hidden).toBe(true);
     expect(element.previousElementSibling.textContent).toBe('Nexus could not draw the content model: Unknown option');
   });
 
