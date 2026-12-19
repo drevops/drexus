@@ -55,14 +55,14 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 - sinks: the status report page
 
 ### S3 Development and CI tooling
-- paths: `scripts/assemble-*.sh`, `.github/workflows/*.yml`
+- paths: `composer.dev.json`, `.github/workflows/*.yml`
 - reached by: P6
 - input: the pull request's code, and the Nexus release archive downloaded from GitHub
 - invariants:
-  - I7 The assemble hook installs Nexus only after the archive's SHA-256 matches the pinned sum. Enforced: `scripts/assemble-nexus.sh` `NEXUS_SHA256`.
+  - I7 Composer installs Nexus only after the archive's SHA-1 matches the pinned sum. Enforced: `composer.dev.json` `repositories.nexus.package.dist.shasum`.
   - I8 Every workflow starts from `permissions: {}`. Enforced: `.github/workflows/*.yml` top-level `permissions`.
   - I9 The deploy job reads the `DEPLOY_*` secrets only through the `release` and `canary` environments. Enforced: `.github/workflows/deploy.yml` `environment`.
-- sinks: `tar -xzf` into `build/web/libraries/nexus`, the deploy push
+- sinks: the Composer extraction into `build/web/libraries/nexus`, the deploy push
 
 ## Global invariants
 - G1 The module sends config to the browser only on the `drexus.diagram` route. Enforced: `src/Controller/DiagramController.php` `DiagramController::diagram()`.

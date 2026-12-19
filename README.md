@@ -28,6 +28,8 @@
 
 ---
 
+![The Content model page, where Drexus draws a site's content types, vocabulary, media types, block type and user as 1 diagram](screenshot.png)
+
 **Drexus** draws your Drupal site's content model as a diagram on an administration page. It's for site builders and developers who need to see how the site's bundles, fields and references connect. Drexus reads the site's active configuration and passes it to [Nexus](https://github.com/drevops/nexus), which draws every bundle, field and reference on 1 canvas.
 
 ## Features
@@ -47,12 +49,47 @@ drush pm:install drexus
 
 ## Post-installation
 
-1. Download a Nexus release archive, such as `nexus-1.1.0.tar.gz`, from [Nexus releases](https://github.com/drevops/nexus/releases).
-2. Extract the archive into the `libraries/nexus` directory of your docroot. Confirm that `libraries/nexus/dist/nexus.js` exists.
-3. Grant the **View the content model diagram** permission to the roles that need the diagram, at `/admin/people/permissions`.
-4. Open **Reports > Content model** at `/admin/reports/nexus`.
+1. Install the Nexus library into `libraries/nexus` in your docroot, as [Install the Nexus library](#install-the-nexus-library) describes.
+2. Grant the **View the content model diagram** permission to the roles that need the diagram, at `/admin/people/permissions`.
+3. Open **Reports > Content model** at `/admin/reports/nexus`.
 
 Drexus has no settings page. **Reports > Status report** at `/admin/reports/status` shows whether the Nexus library is installed.
+
+### Install the Nexus library
+
+Drexus loads Nexus from `/libraries/nexus/dist/nexus.js` and doesn't ship it. Install it with Composer, so your `composer.lock` pins the release.
+
+Composer puts the library where your `composer.json` maps `type:drupal-library`. A project made from `drupal/recommended-project` maps it to `web/libraries/{$name}`.
+
+1. Add this entry to the `repositories` list in your site's `composer.json`:
+
+    ```json
+    {
+        "type": "package",
+        "package": {
+            "name": "drevops/nexus",
+            "version": "1.2.0",
+            "type": "drupal-library",
+            "dist": {
+                "type": "tar",
+                "url": "https://github.com/drevops/nexus/releases/download/1.2.0/nexus-1.2.0.tar.gz",
+                "shasum": "ce176af0f730c226b3b900c39ef76fff9e1dc7e6"
+            }
+        }
+    }
+    ```
+
+    Composer installs the archive only when its SHA-1 sum matches `shasum`.
+
+2. Require the library:
+
+    ```bash
+    composer require drevops/nexus:1.2.0
+    ```
+
+    Confirm that `libraries/nexus/dist/nexus.js` exists in your docroot.
+
+To install Nexus by hand, download `nexus-1.2.0.tar.gz` from [Nexus releases](https://github.com/drevops/nexus/releases) and extract it into `libraries/nexus` in your docroot.
 
 ## Additional requirements
 
@@ -64,16 +101,20 @@ None.
 
 ## Similar projects
 
-None.
+- [Content Model & Site Documentation](https://www.drupal.org/project/content_model_documentation) - Adds field documentation and Mermaid diagrams from a CDN, where Drexus draws the whole model on 1 canvas with no outside request.
+- [Entity Relationship Diagrams](https://www.drupal.org/project/erd) - Draws entity references with JavaScript from a CDN, where Drexus loads Nexus from your site's `libraries` directory.
+- [Entity relationship diagram](https://www.drupal.org/project/entity_relationship_diagram) - Renders a PNG through Graphviz on Drupal 9 and 10, where Drexus draws an interactive diagram in the browser.
+- [Structure Map](https://www.drupal.org/project/structure_map) - Reports entities, bundles and field settings as tables for a spreadsheet, where Drexus draws them as a diagram.
 
 ## Supporting this project
 
-None.
+- [DrevOps on GitHub Sponsors](https://github.com/sponsors/drevops) - Funds DrevOps, which maintains Drexus and Nexus.
 
 ## Community documentation
 
 - [Embed Nexus in a page](https://github.com/drevops/nexus/blob/main/docs/embedding.md) - The options that Drexus passes to Nexus, and how Nexus behaves inside a Drupal page.
 - [Nexus documentation](https://github.com/drevops/nexus/tree/main/docs) - How to explore, edit and export the diagram after Nexus draws it.
+- [Nexus demo](https://nexus.drevops.com) - Nexus in the browser, where you can open a template or exported configuration before you install Drexus.
 
 ## Contributing
 

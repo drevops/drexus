@@ -74,7 +74,7 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 
 - **Content model page**: `src/Controller/DiagramController.php` serves `/admin/reports/nexus` (permission `view nexus content model`). It reads the bundle and field config from the active config storage and passes it to the page in `drupalSettings.drexus`
 - **Nexus embed**: `js/drexus.js` calls `Nexus.mount()` on the page's `[data-drexus-diagram]` element. The `drexus/nexus` library loads the Nexus release from `/libraries/nexus/dist/nexus.js`, which the module doesn't ship
-- **Nexus library in development and CI**: `scripts/assemble-nexus.sh` downloads a pinned Nexus release, checks its SHA-256 sum and extracts it into `build/web/libraries/nexus`. To update Nexus, change the version and the sum in that script
+- **Nexus library in development and CI**: `composer.dev.json` declares the pinned Nexus release archive as a `drupal-library` package, so `assemble` installs it into `build/web/libraries/nexus` and Composer checks the archive's SHA-1 sum. To update Nexus, change the version in `version`, `url` and `require-dev`. Then set `shasum` to the SHA-1 sum of the new archive, and make the same changes to the package in the "Install the Nexus library" section of `README.md`
 - **Status report**: `src/Hook/RequirementsHooks.php` warns when the Nexus library is missing
 - **Tests**: Unit, Kernel, Functional and FunctionalJavascript tests in `tests/src/`, and Jest tests in `js/drexus.test.js`
 

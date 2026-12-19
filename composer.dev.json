@@ -1,0 +1,20 @@
+{
+    "repositories": {
+        "nexus": {
+            "type": "package",
+            "package": {
+                "name": "drevops/nexus",
+                "version": "1.2.0",
+                "type": "drupal-library",
+                "dist": {
+                    "type": "tar",
+                    "url": "https://github.com/drevops/nexus/releases/download/1.2.0/nexus-1.2.0.tar.gz",
+                    "shasum": "ce176af0f730c226b3b900c39ef76fff9e1dc7e6"
+                }
+            }
+        }
+    },
+    "require-dev": {
+        "drevops/nexus": "1.2.0"
+    }
+}
