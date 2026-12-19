@@ -28,13 +28,15 @@
 
 ---
 
-**Drexus** solves a problem for someone. Describe the problem it solves and who it's for, in 1 short paragraph.
+**Drexus** draws your Drupal site's content model as a diagram on an administration page. It's for site builders and developers who need to see how the site's bundles, fields and references connect. Drexus reads the site's active configuration and passes it to [Nexus](https://github.com/drevops/nexus), which draws every bundle, field and reference on 1 canvas.
 
 ## Features
 
-- **Your first feature** - Describe what it gives the people who use it, in 1 sentence.
-- **Your second feature** - Describe what it gives the people who use it, in 1 sentence.
-- **Your third feature** - Describe what it gives the people who use it, in 1 sentence.
+- **Live content model** - Shows the bundles and fields the site has at the moment you open the page, with nothing to export first.
+- **Every bundle type** - Covers content types, vocabularies, media types, paragraph types and block types, with their fields.
+- **Reference map** - Draws each entity reference field as a line between bundles, so you can follow how content links together.
+- **Restricted access** - Shows the diagram only to roles that you grant its permission, because it reveals the site's structure.
+- **Drawn in the browser** - Keeps the configuration on the page, with no request to an outside service.
 
 ## Installation
 
@@ -45,33 +47,41 @@ drush pm:install drexus
 
 ## Post-installation
 
-1. Describe the first step after installing Drexus, such as the configuration page to visit or the permission to grant.
+1. Download a Nexus release archive, such as `nexus-1.1.0.tar.gz`, from [Nexus releases](https://github.com/drevops/nexus/releases).
+2. Extract the archive into the `libraries/nexus` directory of your docroot. Confirm that `libraries/nexus/dist/nexus.js` exists.
+3. Grant the **View the content model diagram** permission to the roles that need the diagram, at `/admin/people/permissions`.
+4. Open **Reports > Content model** at `/admin/reports/nexus`.
+
+Drexus has no settings page. **Reports > Status report** at `/admin/reports/status` shows whether the Nexus library is installed.
 
 ## Additional requirements
 
-None.
+- [Nexus](https://github.com/drevops/nexus) - The JavaScript library that draws the diagram, installed in `libraries/nexus`.
 
 ## Recommended modules
 
-List the modules and libraries that work well with Drexus.
+None.
 
 ## Similar projects
 
-Describe how Drexus differs from projects with similar functionality.
+None.
 
 ## Supporting this project
 
-Link to where people can support the development of Drexus, such as Open Collective.
+None.
 
 ## Community documentation
 
-Link to walkthroughs, external documentation or a demo site.
+- [Embed Nexus in a page](https://github.com/drevops/nexus/blob/main/docs/embedding.md) - The options that Drexus passes to Nexus, and how Nexus behaves inside a Drupal page.
+- [Nexus documentation](https://github.com/drevops/nexus/tree/main/docs) - How to explore, edit and export the diagram after Nexus draws it.
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site, checking coding standards and running the tests. Maintainers release new versions as [RELEASING.md](RELEASING.md) describes.
 
 ## Security
+
+The diagram page shows the configuration of every bundle and field, so its permission is marked as restricted. Drexus passes that configuration and the site name to the page in `drupalSettings`, which Drupal encodes as JSON. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 
