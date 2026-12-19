@@ -36,6 +36,7 @@ endcode
 ergebnis
 fffd
 gnomovision
+graphviz
 headful
 hookspec
 icanon
