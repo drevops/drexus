@@ -1,0 +1,16 @@
+/**
+ * @file
+ * Drexus styles.
+ */
+
+[data-drexus-time] {
+  color: #f00;
+  font-size: 0.875rem;
+  padding: 0.5rem;
+  text-align: center;
+}
+
+[data-drexus-time].drexus-processed {
+  opacity: 1;
+  transition: opacity 0.3s ease;
+}
