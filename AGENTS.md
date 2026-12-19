@@ -63,9 +63,8 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 ## Project Structure
 
 **Key Directories:**
-- `src/` - Extension source code (services, forms, etc.)
+- `src/` - Extension source code (controller and hooks)
 - `tests/src/` - PHPUnit tests (Unit/, Kernel/, Functional/)
-- `config/schema/` - Configuration schema definitions
 - `build/` - Assembled Drupal codebase (symlinked extension)
 - `vendor/` - The installed `drevops/eddy-tooling` package, whose commands (`vendor/bin/eddy-*`) assemble, start, provision and deploy the extension. Not committed and not part of the extension
 - `scripts/eddy-tooling` - Installs the tooling package into `vendor/`, from the releases that the constraint in `scripts/.eddy-tooling-version` allows, and records the newest release there when the file is missing. The command wrappers and CI run it before the tooling commands
@@ -73,10 +72,11 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 
 ## Architecture
 
-- **Service-based architecture**: Main functionality in services registered via `*.services.yml`
-- **Configuration-driven**: Uses Drupal configuration system with schema validation
-- **Test coverage**: Unit, kernel, and functional test examples provided
-- **Form integration**: Admin forms in `src/Form/` for configuration
+- **Content model page**: `src/Controller/DiagramController.php` serves `/admin/reports/nexus` (permission `view nexus content model`). It reads the bundle and field config from the active config storage and passes it to the page in `drupalSettings.drexus`
+- **Nexus embed**: `js/drexus.js` calls `Nexus.mount()` on the page's `[data-drexus-diagram]` element. The `drexus/nexus` library loads the Nexus release from `/libraries/nexus/dist/nexus.js`, which the module doesn't ship
+- **Nexus library in development and CI**: `scripts/assemble-nexus.sh` downloads a pinned Nexus release, checks its SHA-256 sum and extracts it into `build/web/libraries/nexus`. To update Nexus, change the version and the sum in that script
+- **Status report**: `src/Hook/RequirementsHooks.php` warns when the Nexus library is missing
+- **Tests**: Unit, Kernel, Functional and FunctionalJavascript tests in `tests/src/`, and Jest tests in `js/drexus.test.js`
 
 ## Environment Variables
 

@@ -1,56 +1,124 @@
 /**
  * @file
- * Tests for Drexus behaviors.
+ * Tests for the Drexus behavior.
  */
 
 describe('Drupal.behaviors.drexus', () => {
-  beforeEach(() => {
-    global.Drupal = { behaviors: {} };
+  const settings = {
+    config: { 'node.type.article': { type: 'article', name: 'Article' } },
+    title: 'My site',
+  };
 
-    // Re-execute the IIFE in an isolated module registry so each test
-    // re-registers the behavior against the fresh global.Drupal.
+  beforeEach(() => {
+    global.Drupal = {
+      behaviors: {},
+      t: (text, args = {}) =>
+        Object.keys(args).reduce(
+          (result, key) => result.replace(key, args[key]),
+          text,
+        ),
+    };
+    global.drupalSettings = { drexus: settings };
+
+    // Mirrors core/once: returns each matching element once per id.
+    const seen = new Set();
+    global.once = (id, selector, context) =>
+      Array.from(context.querySelectorAll(selector)).filter((element) => {
+        if (seen.has(element)) {
+          return false;
+        }
+        seen.add(element);
+        return true;
+      });
+
+    // Re-executes the IIFE so each test registers the behavior against fresh
+    // globals.
     jest.isolateModules(() => {
       require('./drexus.js');
     });
+
+    document.body.innerHTML = '<div data-drexus-diagram></div>';
   });
 
   afterEach(() => {
     delete global.Drupal;
+    delete global.drupalSettings;
+    delete global.once;
+    delete window.Nexus;
   });
 
-  describe('formatLoadTime', () => {
-    it('should format a date into a load time string', () => {
-      const date = new Date('2025-01-15T10:30:00');
-      const result = Drupal.behaviors.drexus.formatLoadTime(date);
-      expect(result).toMatch(/^Page loaded: /);
-      expect(result).toContain('2025');
+  it('mounts Nexus with the config and title from drupalSettings', () => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
+
+    Drupal.behaviors.drexus.attach(document);
+
+    const element = document.querySelector('[data-drexus-diagram]');
+    expect(element.hidden).toBe(false);
+    expect(window.Nexus.mount).toHaveBeenCalledTimes(1);
+    expect(window.Nexus.mount).toHaveBeenCalledWith(element, {
+      config: settings.config,
+      title: 'My site',
+      theme: 'light',
     });
   });
 
-  describe('attach', () => {
-    it('should set text content using formatLoadTime', () => {
-      const mockDate = new Date('2025-06-15T12:00:00');
-      jest.spyOn(global, 'Date').mockImplementation(() => mockDate);
+  it('mounts Nexus once when the behavior attaches again', () => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
 
-      document.body.innerHTML = '<div data-drexus-time></div>';
+    Drupal.behaviors.drexus.attach(document);
+    Drupal.behaviors.drexus.attach(document);
+
+    expect(window.Nexus.mount).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a missing Nexus library before the element', () => {
+    Drupal.behaviors.drexus.attach(document);
+
+    const element = document.querySelector('[data-drexus-diagram]');
+    expect(element.hidden).toBe(true);
+
+    const message = element.previousElementSibling;
+    expect(message.getAttribute('role')).toBe('alert');
+    expect(message.classList.contains('messages--error')).toBe(true);
+    expect(message.textContent).toBe('The Nexus library is not installed.');
+  });
+
+  it.each([
+    ['before Nexus attaches a shadow root', false],
+    ['after Nexus attaches a shadow root', true],
+  ])(
+    'reports a rejected mount before the element %s',
+    async (_, attachShadow) => {
+      let rejection;
+      window.Nexus = {
+        mount: jest.fn((element) => {
+          if (attachShadow) {
+            element.attachShadow({ mode: 'open' });
+          }
+          rejection = Promise.reject(new Error('Unknown option'));
+          return rejection;
+        }),
+      };
+
       Drupal.behaviors.drexus.attach(document);
+      await rejection.catch(() => {});
+      await Promise.resolve();
 
-      const el = document.querySelector('[data-drexus-time]');
-      expect(el.classList.contains('drexus-processed')).toBe(true);
-      expect(el.textContent).toBe(
-        Drupal.behaviors.drexus.formatLoadTime(mockDate),
+      const element = document.querySelector('[data-drexus-diagram]');
+      expect(element.textContent).toBe('');
+      expect(element.hidden).toBe(true);
+      expect(element.previousElementSibling.textContent).toBe(
+        'Nexus could not draw the content model: Unknown option',
       );
+    },
+  );
 
-      jest.restoreAllMocks();
-    });
+  it('leaves pages without the diagram element alone', () => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
+    document.body.innerHTML = '<div></div>';
 
-    it('should not re-process already processed elements', () => {
-      document.body.innerHTML =
-        '<div data-drexus-time class="drexus-processed">original</div>';
-      Drupal.behaviors.drexus.attach(document);
+    Drupal.behaviors.drexus.attach(document);
 
-      const el = document.querySelector('[data-drexus-time]');
-      expect(el.textContent).toBe('original');
-    });
+    expect(window.Nexus.mount).not.toHaveBeenCalled();
   });
 });

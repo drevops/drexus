@@ -1,16 +1,11 @@
 /**
  * @file
- * Drexus styles.
+ * Drexus content model diagram styles.
  */
 
-[data-drexus-time] {
-  color: #f00;
-  font-size: 0.875rem;
-  padding: 0.5rem;
-  text-align: center;
-}
-
-[data-drexus-time].drexus-processed {
-  opacity: 1;
-  transition: opacity 0.3s ease;
+.drexus-diagram {
+  border: 1px solid #d3d4d9;
+  border-radius: 0.5rem;
+  height: calc(100dvh - 12rem);
+  min-height: 30rem;
 }

@@ -1,9 +1,9 @@
-drexus.settings_form:
-  path: '/admin/config/development/drexus'
+drexus.diagram:
+  path: '/admin/reports/nexus'
   defaults:
-    _form: '\Drupal\drexus\Form\DrexusForm'
-    _title: 'Drexus Settings'
+    _controller: '\Drupal\drexus\Controller\DiagramController::diagram'
+    _title: 'Content model'
   requirements:
-    _permission: 'administer site configuration'
+    _permission: 'view nexus content model'
   options:
     _admin_route: TRUE

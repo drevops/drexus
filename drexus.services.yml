@@ -1,5 +1,0 @@
-services:
-  drexus.service:
-    class: Drupal\drexus\DrexusService
-    arguments:
-      - '@config.factory'
