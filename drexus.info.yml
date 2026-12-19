@@ -1,0 +1,9 @@
+name: Drexus
+type: module
+description: Drexus example.
+package: Testing
+core_version_requirement: ^11.4 || ^12
+
+dependencies:
+  - drupal:config
+  - drupal:user

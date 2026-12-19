@@ -1,0 +1,28 @@
+{
+    "name": "drupal/drexus",
+    "description": "Provides drexus functionality.",
+    "type": "drupal-module",
+    "license": "GPL-2.0-or-later",
+    "authors": [
+        {
+            "name": "Your Name",
+            "email": "drexus@yourusername.com",
+            "homepage": "https://www.drupal.org/u/yourusername",
+            "role": "Maintainer"
+        }
+    ],
+    "homepage": "https://drupal.org/project/drexus",
+    "support": {
+        "issues": "https://drupal.org/project/issues/drexus",
+        "source": "https://git.drupalcode.org/project/drexus"
+    },
+    "require": {
+        "php": ">=8.3"
+    },
+    "require-dev": {
+        "drupal/masquerade": "^2.2"
+    },
+    "suggest": {
+        "drupal/linkit": "Pick internal and external links in the text editor."
+    }
+}

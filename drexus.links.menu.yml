@@ -1,0 +1,5 @@
+drexus.settings_form:
+  title: 'Drexus'
+  description: 'Drexus Settings'
+  route_name: drexus.settings_form
+  parent: system.admin_config_development

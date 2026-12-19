@@ -1,0 +1,26 @@
+<?php
+
+/**
+ * @file
+ * Install and uninstall functions for drexus module.
+ */
+
+declare(strict_types=1);
+
+/**
+ * Implements hook_install().
+ */
+function drexus_install(): void {
+  // Set default configuration values.
+  $config = \Drupal::configFactory()->getEditable('drexus.settings');
+  $config->set('text', 'Default content to be displayed if JS is disabled.')->save();
+
+  \Drupal::service('router.builder')->rebuild();
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function drexus_uninstall(): void {
+  \Drupal::configFactory()->getEditable('drexus.settings')->delete();
+}

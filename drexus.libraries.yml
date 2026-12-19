@@ -1,0 +1,8 @@
+global:
+  css:
+    component:
+      css/drexus.css: {}
+  js:
+    js/drexus.js: {}
+  dependencies:
+    - core/drupal
