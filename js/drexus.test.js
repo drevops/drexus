@@ -59,21 +59,37 @@ describe('Drupal.behaviors.drexus', () => {
     expect(window.Nexus.mount).toHaveBeenCalledTimes(1);
   });
 
-  it('reports a missing Nexus library in the element', () => {
+  it('reports a missing Nexus library before the element', () => {
     Drupal.behaviors.drexus.attach(document);
 
-    expect(document.querySelector('[data-drexus-diagram]').textContent).toBe('The Nexus library is not installed.');
+    const message = document.querySelector('[data-drexus-diagram]').previousElementSibling;
+    expect(message.getAttribute('role')).toBe('alert');
+    expect(message.classList.contains('messages--error')).toBe(true);
+    expect(message.textContent).toBe('The Nexus library is not installed.');
   });
 
-  it('reports a rejected mount in the element', async () => {
-    const rejection = Promise.reject(new Error('Unknown option'));
-    window.Nexus = { mount: jest.fn(() => rejection) };
+  it.each([
+    ['before Nexus attaches a shadow root', false],
+    ['after Nexus attaches a shadow root', true],
+  ])('reports a rejected mount before the element %s', async (_, attachShadow) => {
+    let rejection;
+    window.Nexus = {
+      mount: jest.fn((element) => {
+        if (attachShadow) {
+          element.attachShadow({ mode: 'open' });
+        }
+        rejection = Promise.reject(new Error('Unknown option'));
+        return rejection;
+      }),
+    };
 
     Drupal.behaviors.drexus.attach(document);
     await rejection.catch(() => {});
     await Promise.resolve();
 
-    expect(document.querySelector('[data-drexus-diagram]').textContent).toBe('Nexus could not draw the content model: Unknown option');
+    const element = document.querySelector('[data-drexus-diagram]');
+    expect(element.textContent).toBe('');
+    expect(element.previousElementSibling.textContent).toBe('Nexus could not draw the content model: Unknown option');
   });
 
   it('leaves pages without the diagram element alone', () => {
