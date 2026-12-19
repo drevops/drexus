@@ -1,5 +1,5 @@
-drexus.settings_form:
-  title: 'Drexus'
-  description: 'Drexus Settings'
-  route_name: drexus.settings_form
-  parent: system.admin_config_development
+drexus.diagram:
+  title: 'Content model'
+  description: 'Draw the bundles, fields and references of this site with Nexus.'
+  route_name: drexus.diagram
+  parent: system.admin_reports

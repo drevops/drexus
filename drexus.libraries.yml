@@ -1,4 +1,13 @@
-global:
+nexus:
+  remote: https://github.com/drevops/nexus
+  license:
+    name: GPL-2.0-or-later
+    url: https://github.com/drevops/nexus/blob/main/LICENSE
+    gpl-compatible: true
+  js:
+    /libraries/nexus/dist/nexus.js: { minified: true, preprocess: false }
+
+diagram:
   css:
     component:
       css/drexus.css: {}
@@ -6,3 +15,6 @@ global:
     js/drexus.js: {}
   dependencies:
     - core/drupal
+    - core/drupalSettings
+    - core/once
+    - drexus/nexus

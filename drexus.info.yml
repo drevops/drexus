@@ -1,9 +1,5 @@
 name: Drexus
 type: module
-description: Drexus example.
-package: Testing
+description: Draws the site's content model with Nexus.
+package: Development
 core_version_requirement: ^11.4 || ^12
-
-dependencies:
-  - drupal:config
-  - drupal:user

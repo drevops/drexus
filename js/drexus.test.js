@@ -1,0 +1,87 @@
+/**
+ * @file
+ * Tests for the Drexus behavior.
+ */
+
+describe('Drupal.behaviors.drexus', () => {
+  const settings = { config: { 'node.type.article': { type: 'article', name: 'Article' } }, title: 'My site' };
+
+  beforeEach(() => {
+    global.Drupal = {
+      behaviors: {},
+      t: (text, args = {}) => Object.keys(args).reduce((result, key) => result.replace(key, args[key]), text),
+    };
+    global.drupalSettings = { drexus: settings };
+
+    // Mirrors core/once: returns each matching element once per id.
+    const seen = new Set();
+    global.once = (id, selector, context) =>
+      Array.from(context.querySelectorAll(selector)).filter((element) => {
+        if (seen.has(element)) {
+          return false;
+        }
+        seen.add(element);
+        return true;
+      });
+
+    // Re-executes the IIFE so each test registers the behavior against fresh
+    // globals.
+    jest.isolateModules(() => {
+      require('./drexus.js');
+    });
+
+    document.body.innerHTML = '<div data-drexus-diagram></div>';
+  });
+
+  afterEach(() => {
+    delete global.Drupal;
+    delete global.drupalSettings;
+    delete global.once;
+    delete window.Nexus;
+  });
+
+  it('mounts Nexus with the config and title from drupalSettings', () => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
+
+    Drupal.behaviors.drexus.attach(document);
+
+    const element = document.querySelector('[data-drexus-diagram]');
+    expect(window.Nexus.mount).toHaveBeenCalledTimes(1);
+    expect(window.Nexus.mount).toHaveBeenCalledWith(element, { config: settings.config, title: 'My site', theme: 'light' });
+  });
+
+  it('mounts Nexus once when the behavior attaches again', () => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
+
+    Drupal.behaviors.drexus.attach(document);
+    Drupal.behaviors.drexus.attach(document);
+
+    expect(window.Nexus.mount).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a missing Nexus library in the element', () => {
+    Drupal.behaviors.drexus.attach(document);
+
+    expect(document.querySelector('[data-drexus-diagram]').textContent).toBe('The Nexus library is not installed.');
+  });
+
+  it('reports a rejected mount in the element', async () => {
+    const rejection = Promise.reject(new Error('Unknown option'));
+    window.Nexus = { mount: jest.fn(() => rejection) };
+
+    Drupal.behaviors.drexus.attach(document);
+    await rejection.catch(() => {});
+    await Promise.resolve();
+
+    expect(document.querySelector('[data-drexus-diagram]').textContent).toBe('Nexus could not draw the content model: Unknown option');
+  });
+
+  it('leaves pages without the diagram element alone', () => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
+    document.body.innerHTML = '<div></div>';
+
+    Drupal.behaviors.drexus.attach(document);
+
+    expect(window.Nexus.mount).not.toHaveBeenCalled();
+  });
+});

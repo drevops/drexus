@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\drexus\Functional;
+
+use Drupal\Tests\BrowserTestBase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/**
+ * Tests access to the content model diagram page.
+ */
+#[Group('drexus')]
+#[RunTestsInSeparateProcesses]
+class DiagramFunctionalTest extends BrowserTestBase {
+
+  /**
+   * {@inheritdoc}
+   */
+  protected $defaultTheme = 'stark';
+
+  /**
+   * {@inheritdoc}
+   */
+  protected static $modules = ['drexus', 'node'];
+
+  /**
+   * Tests who can open the diagram page.
+   *
+   * @param string[]|null $permissions
+   *   The permissions of the user who opens the page, or NULL for anonymous.
+   */
+  #[DataProvider('dataProviderAccess')]
+  public function testAccess(?array $permissions, int $expected_status): void {
+    if ($permissions !== NULL) {
+      $account = $this->drupalCreateUser($permissions);
+      $this->assertNotFalse($account);
+      $this->drupalLogin($account);
+    }
+
+    $this->drupalGet('admin/reports/nexus');
+
+    $this->assertSession()->statusCodeEquals($expected_status);
+
+    if ($expected_status !== 200) {
+      $this->assertSession()->elementNotExists('css', '[data-drexus-diagram]');
+
+      return;
+    }
+
+    $this->assertSession()->elementExists('css', 'div.drexus-diagram[data-drexus-diagram]');
+    $this->assertSession()->responseContains('libraries/nexus/dist/nexus.js');
+  }
+
+  /**
+   * Provides data for testing access to the diagram page.
+   */
+  public static function dataProviderAccess(): array {
+    return [
+      'anonymous' => [NULL, 403],
+      'authenticated without the permission' => [['access administration pages'], 403],
+      'with the permission' => [['view nexus content model'], 200],
+    ];
+  }
+
+  /**
+   * Tests that the page hands the site's content types to Nexus.
+   */
+  public function testSettings(): void {
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
+
+    $account = $this->drupalCreateUser(['view nexus content model']);
+    $this->assertNotFalse($account);
+    $this->drupalLogin($account);
+
+    $this->drupalGet('admin/reports/nexus');
+
+    $settings = $this->getDrupalSettings();
+    $this->assertSame('Article', $settings['drexus']['config']['node.type.article']['name']);
+    $this->assertArrayNotHasKey('system.site', $settings['drexus']['config']);
+  }
+
+  /**
+   * Tests that the page is listed under Reports.
+   */
+  public function testMenuLink(): void {
+    $account = $this->drupalCreateUser(['access administration pages', 'access site reports', 'view nexus content model']);
+    $this->assertNotFalse($account);
+    $this->drupalLogin($account);
+
+    $this->drupalGet('admin/reports');
+
+    $this->assertSession()->linkExists('Content model');
+    $this->assertSession()->linkByHrefExists('/admin/reports/nexus');
+  }
+
+}

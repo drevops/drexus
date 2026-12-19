@@ -1,0 +1,4 @@
+view nexus content model:
+  title: 'View the content model diagram'
+  description: 'Exposes the configuration of every bundle and field.'
+  restrict access: true

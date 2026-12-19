@@ -1,0 +1,11 @@
+/**
+ * @file
+ * Drexus content model diagram styles.
+ */
+
+.drexus-diagram {
+  height: calc(100dvh - 12rem);
+  min-height: 30rem;
+  border: 1px solid #d3d4d9;
+  border-radius: 0.5rem;
+}
