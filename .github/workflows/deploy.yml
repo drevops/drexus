@@ -10,10 +10,10 @@ on:
 permissions: {}
 
 jobs:
-  deploy:
-    name: Deploy to remote
+  environment:
+    name: Select the deploy environment
 
-    # The checkout below names the commit that triggered the run. Only a push
+    # The deploy job checks out the commit that triggered the run. Only a push
     # to this repository carries a commit meant for deployment; a pull
     # request, fork or not, does not.
     if: >-
@@ -22,18 +22,56 @@ jobs:
       && github.event.workflow_run.head_repository.full_name == github.repository }}
     runs-on: ubuntu-26.04
 
-    # A version tag deploys through the 'release' environment, so it waits for
-    # its required reviewers. The default branch and the '.x' branches deploy
-    # through 'canary', which has none. Both environments hold the deploy
-    # secrets and allow only the default branch and the major branches, so a
-    # pull request job can't read them. A 'workflow_run' job always has the
-    # default branch as its ref, so the expression picks the environment from
-    # the tested ref. A version tag with a suffix holds a '-', so a tag such
-    # as '1.2.3-rc.x' still takes 'release'.
-    environment: >-
-      ${{ github.event.workflow_run.head_branch != github.event.repository.default_branch
-      && !(endsWith(github.event.workflow_run.head_branch, '.x') && !contains(github.event.workflow_run.head_branch, '-'))
-      && 'release' || 'canary' }}
+    permissions:
+      contents: read
+
+    outputs:
+      name: ${{ steps.select.outputs.name }}
+
+    steps:
+      # 'canary' has no required reviewers, so it is kept for the tip of the
+      # default branch and of a major branch, such as '2.x'. Every other branch
+      # and every tag deploys through 'release', which waits for a reviewer.
+      # A 'workflow_run' job always has the default branch as its ref, so the
+      # environments' branch policy never filters by the tested ref.
+      - name: Select the environment
+        id: select
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          ENVIRONMENT='release'
+
+          if [ "${HEAD_BRANCH}" = "${DEFAULT_BRANCH}" ] || [[ "${HEAD_BRANCH}" =~ ^[0-9]+\.x$ ]]; then
+            AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')"
+            HEADS="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader GIT_CONFIG_VALUE_0="${AUTH_HEADER}" git ls-remote --heads "${REPOSITORY_URL}")"
+
+            # A pattern given to 'ls-remote' also matches the end of a longer
+            # branch name, so the branch is matched exactly here.
+            BRANCH_TIP="$(awk -v ref="refs/heads/${HEAD_BRANCH}" '$2 == ref { print $1 }' <<< "${HEADS}")"
+
+            # A tag can take the name of a branch, and a run can finish after
+            # its branch has moved on.
+            if [ "${BRANCH_TIP}" != "${HEAD_SHA}" ]; then
+              echo "::notice::Skip deployment because ${HEAD_SHA} is not the tip of the ${HEAD_BRANCH} branch."
+              exit 0
+            fi
+
+            ENVIRONMENT='canary'
+          fi
+
+          echo "name=${ENVIRONMENT}" >> "${GITHUB_OUTPUT}"
+
+  deploy:
+    name: Deploy to remote
+    needs: environment
+    if: ${{ needs.environment.outputs.name != '' }}
+    runs-on: ubuntu-26.04
+
+    environment: ${{ needs.environment.outputs.name }}
 
     # Runs of a branch deploy 1 at a time, so no other run can push between
     # the tip check of a run and its push.
