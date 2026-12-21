@@ -55,13 +55,14 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 - sinks: the status report page
 
 ### S3 Development and CI tooling
-- paths: `composer.dev.json`, `.github/workflows/*.yml`
+- paths: `composer.dev.json`, `renovate.json`, `.github/workflows/*.yml`
 - reached by: P6
-- input: the pull request's code, and the Nexus release archive downloaded from GitHub
+- input: the pull request's code, the Nexus release archive downloaded from GitHub, and the action and image updates that Renovate opens. Renovate automerges every update apart from the actions of `deploy.yml` and `draft-release-notes.yml`, including the Semgrep image in `audit.yml`. The Semgrep image runs with the workspace mounted and `security-events: write`, but gets no token.
 - invariants:
   - I7 Composer installs Nexus only after the archive's SHA-1 matches the pinned sum. Enforced: `composer.dev.json` `repositories.nexus.package.dist.shasum`.
   - I8 Every workflow starts from `permissions: {}`. Enforced: `.github/workflows/*.yml` top-level `permissions`.
-  - I9 The deploy job reads the `DEPLOY_*` secrets only through the `release` and `canary` environments. Enforced: `.github/workflows/deploy.yml` `environment`.
+  - I9 The deploy job reads the `DEPLOY_*` secrets only through the `release` and `canary` environments. Enforced: `.github/workflows/deploy.yml` `environment`. The job runs on `workflow_run`, so its ref is always the default branch and the environments' branch policy never filters by the tested branch. Only the job's `if` and the `environment` expression decide which runs reach the secrets, and a pushed branch whose name ends in `.x` with no `-` takes `canary`, which has no reviewers.
+  - I10 The `Assign author` job skips pull requests opened by `renovate[bot]`, so a Renovate digest update of its action never runs with the `pull-requests: write` token. Enforced: `.github/workflows/assign-author.yml` job `if`.
 - sinks: the Composer extraction into `build/web/libraries/nexus`, the deploy push
 
 ## Global invariants
