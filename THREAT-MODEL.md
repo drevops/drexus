@@ -55,15 +55,16 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 - sinks: the status report page
 
 ### S3 Development and CI tooling
-- paths: `composer.dev.json`, `renovate.json`, `.github/workflows/*.yml`
+- paths: `composer.dev.json`, `renovate.json`, `scripts/.eddy-tooling-version`, `.github/workflows/*.yml`
 - reached by: P6
-- input: the pull request's code, the Nexus release archive downloaded from GitHub, and the action and image updates that Renovate opens. Renovate merges every update automatically apart from the actions of `deploy.yml` and `draft-release-notes.yml` and the Docker images, such as the Semgrep image in `audit.yml`. The Semgrep image runs with the workspace mounted and `security-events: write`, but gets no token.
+- input: the pull request's code, the Nexus release archive downloaded from GitHub, and the action and image updates that Renovate opens. Renovate merges every update automatically apart from the actions of `assign-author.yml`, `deploy.yml` and `draft-release-notes.yml` and the Docker images, such as the Semgrep image in `audit.yml`. The Semgrep image runs with the workspace mounted and `security-events: write`, but gets no token.
 - invariants:
   - I7 Composer installs Nexus only after the archive's SHA-1 matches the pinned sum. Enforced: `composer.dev.json` `repositories.nexus.package.dist.shasum`.
   - I8 Every workflow starts from `permissions: {}`. Enforced: `.github/workflows/*.yml` top-level `permissions`.
   - I9 The deploy job reads the `DEPLOY_*` secrets only through the `release` and `canary` environments, and only `canary` has no reviewers. Enforced: `.github/workflows/deploy.yml` job `environment`. The job runs on `workflow_run`, so its ref is always the default branch and the environments' branch policy never filters by the tested branch. The `environment` job's `if` and its selection step decide which runs reach the secrets: `canary` goes only to the commit at the tip of the default branch or of a branch matching `^[0-9]+\.x$`, and every other branch and tag takes `release`. Who can create a branch with a major branch name is set by the repository's rulesets, outside this repository.
-  - I10 The `Assign author` job skips pull requests opened by `renovate[bot]`, so a Renovate digest update of its action never runs with the `pull-requests: write` token. Enforced: `.github/workflows/assign-author.yml` job `if`.
+  - I10 The `Assign author` job skips pull requests opened by `renovate[bot]`, and Renovate never merges an update of its action on its own, so the update runs with the `pull-requests: write` token only after a reviewer merges it. Enforced: `.github/workflows/assign-author.yml` job `if`, and the `automerge: false` package rule in `renovate.json`.
   - I11 Renovate never merges a Docker image update on its own, because a digest with no release timestamp skips the 3-day release-age wait. Enforced: `renovate.json` the `docker` package rule with `automerge: false`.
+  - I12 The deploy job installs the exact `drevops/eddy-tooling` release that the repository names, because it runs that release with the deploy key. Enforced: `scripts/.eddy-tooling-version` holds an exact version, such as `1.5.4`, and no range.
 - sinks: the Composer extraction into `build/web/libraries/nexus`, the deploy push
 
 ## Global invariants
