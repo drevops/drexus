@@ -57,7 +57,7 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 ### S3 Development and CI tooling
 - paths: `composer.dev.json`, `renovate.json`, `.github/workflows/*.yml`
 - reached by: P6
-- input: the pull request's code, the Nexus release archive downloaded from GitHub, and the action and image updates that Renovate opens. Renovate automerges every update apart from the actions of `deploy.yml` and `draft-release-notes.yml`, including the Semgrep image in `audit.yml`. The Semgrep image runs with the workspace mounted and `security-events: write`, but gets no token.
+- input: the pull request's code, the Nexus release archive downloaded from GitHub, and the action and image updates that Renovate opens. Renovate merges every update automatically apart from the actions of `deploy.yml` and `draft-release-notes.yml`, including the Semgrep image in `audit.yml`. The Semgrep image runs with the workspace mounted and `security-events: write`, but gets no token.
 - invariants:
   - I7 Composer installs Nexus only after the archive's SHA-1 matches the pinned sum. Enforced: `composer.dev.json` `repositories.nexus.package.dist.shasum`.
   - I8 Every workflow starts from `permissions: {}`. Enforced: `.github/workflows/*.yml` top-level `permissions`.
