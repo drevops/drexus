@@ -17,10 +17,6 @@
             "enabled": false
         },
         {
-            "matchDatasources": ["docker"],
-            "minimumReleaseAgeBehaviour": "timestamp-optional"
-        },
-        {
             "matchPackageNames": ["*"],
             "groupName": "all dependencies",
             "groupSlug": "all"
@@ -29,6 +25,14 @@
             "matchFileNames": [".github/workflows/deploy.yml", ".github/workflows/draft-release-notes.yml"],
             "groupName": "deploy workflow actions",
             "groupSlug": "deploy",
+            "automerge": false
+        },
+        {
+            "description": "A Docker digest can have no release timestamp, so it skips the release-age wait and needs a manual merge instead.",
+            "matchDatasources": ["docker"],
+            "minimumReleaseAgeBehaviour": "timestamp-optional",
+            "groupName": "Docker images",
+            "groupSlug": "docker",
             "automerge": false
         }
     ],
