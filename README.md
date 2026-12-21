@@ -22,8 +22,6 @@
 ![Drupal 11](https://img.shields.io/badge/Drupal-11-006AA9.svg)
 ![Drupal 12](https://img.shields.io/badge/Drupal-12-004B7A.svg)
 
-[![Vortex Ecosystem](https://img.shields.io/badge/%F0%9F%8C%80-Vortex%20Ecosystem-2C5A68?style=for-the-badge&labelColor=65ACBC)](https://github.com/drevops/vortex)
-
 </div>
 
 ---
@@ -118,7 +116,7 @@ None.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site, checking coding standards and running the tests. Maintainers release new versions as [RELEASING.md](RELEASING.md) describes.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site, checking coding standards, running the tests and submitting a change. Maintainers release new versions as [RELEASING.md](RELEASING.md) describes.
 
 ## Security
 
