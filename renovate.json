@@ -22,9 +22,9 @@
             "groupSlug": "all"
         },
         {
-            "matchFileNames": [".github/workflows/deploy.yml", ".github/workflows/draft-release-notes.yml"],
-            "groupName": "deploy workflow actions",
-            "groupSlug": "deploy",
+            "matchFileNames": [".github/workflows/assign-author.yml", ".github/workflows/deploy.yml", ".github/workflows/draft-release-notes.yml"],
+            "groupName": "write access workflow actions",
+            "groupSlug": "write-access",
             "automerge": false
         },
         {
