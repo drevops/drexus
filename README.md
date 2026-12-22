@@ -177,7 +177,7 @@ References work as in the full diagram, with these details:
 
 - A reference field with no target bundles can point at any bundle of its type. Nexus draws it to an "Any" box, and Drexus doesn't follow it in either direction.
 - A Paragraphs field can exclude the paragraph types in its list. Drexus follows it to every other paragraph type.
-- A reference can lead to a bundle beyond the depth. Nexus draws that bundle under its machine name, without its configured fields.
+- A reference can lead to a bundle beyond the depth. Nexus draws that bundle under a label made from its machine name, without its configured fields.
 
 ## Dark mode
 
@@ -210,7 +210,7 @@ function mymodule_drexus_annotations_alter(array &$annotations): void {
 
 The array takes the `nodes`, `edges` and `computed_fields` of a [Nexus annotation overlay](https://github.com/drevops/nexus/blob/main/docs/annotations.md). Drexus ignores the overlay's `title`, because it sets the diagram's title from the site name. [drexus.api.php](drexus.api.php) lists every key, with an example of nodes, edges and computed fields.
 
-On the [diagram of 1 bundle](#diagram-of-1-bundle), Drexus leaves out the annotations that connect only to bundles outside the diagram.
+On the [diagram of 1 bundle](#diagram-of-1-bundle), Drexus leaves out the annotations that connect only to bundles beyond the depth.
 
 ## Additional requirements
 

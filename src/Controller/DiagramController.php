@@ -147,9 +147,9 @@ class DiagramController extends ControllerBase {
       throw new NotFoundHttpException();
     }
 
-    // A source without the bundle would answer with a 404, so link to its full
-    // diagram.
-    $source_url = fn(bool $source): Url => $this->reader->hasBundle($source, $entity_type, $bundle) ? $this->bundleUrl($entity_type, $bundle, $source, $depth) : $this->fullUrl($source);
+    // The other source answers with a 404 when it doesn't have the bundle, so
+    // link to its full diagram.
+    $source_url = fn(bool $source): Url => $source === $sync || $this->reader->hasBundle($source, $entity_type, $bundle) ? $this->bundleUrl($entity_type, $bundle, $source, $depth) : $this->fullUrl($source);
 
     $build = [
       'switch' => $this->linkList('drexus-source', $this->t('Config source'), [

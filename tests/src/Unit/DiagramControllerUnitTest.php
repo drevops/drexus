@@ -402,28 +402,6 @@ class DiagramControllerUnitTest extends UnitTestCase {
   }
 
   /**
-   * Tests a bundle that is deleted while the page reads the config.
-   */
-  public function testBundleDeletedDuringRead(): void {
-    $this->setUpContainer();
-
-    $calls = 0;
-    $storage = $this->createMock(StorageInterface::class);
-    $storage->method('listAll')->willReturnCallback(function (string $prefix) use (&$calls): array {
-      if ($prefix !== 'node.type.') {
-        return [];
-      }
-
-      // The check and the link to the source list the bundle before the read.
-      return $calls++ < 2 ? ['node.type.article', 'node.type.page'] : ['node.type.page'];
-    });
-    $storage->method('readMultiple')->willReturn(['node.type.page' => ['name' => 'Page']]);
-
-    $this->expectException(NotFoundHttpException::class);
-    $this->controller($storage, fn(): StorageInterface => $this->mockStorage([]))->bundleDiagram(new Request(), 'node', 'article');
-  }
-
-  /**
    * Provides data for testing requests that are not found.
    */
   public static function dataProviderBundleNotFound(): array {
@@ -444,6 +422,28 @@ class DiagramControllerUnitTest extends UnitTestCase {
       'empty depth' => [['depth' => ''], 'node', 'a'],
       'array depth' => [['depth' => ['1']], 'node', 'a'],
     ];
+  }
+
+  /**
+   * Tests a bundle that is deleted while the page reads the config.
+   */
+  public function testBundleDeletedDuringRead(): void {
+    $this->setUpContainer();
+
+    $calls = 0;
+    $storage = $this->createMock(StorageInterface::class);
+    $storage->method('listAll')->willReturnCallback(function (string $prefix) use (&$calls): array {
+      if ($prefix !== 'node.type.') {
+        return [];
+      }
+
+      // The check lists the bundle before the read.
+      return $calls++ < 1 ? ['node.type.article', 'node.type.page'] : ['node.type.page'];
+    });
+    $storage->method('readMultiple')->willReturn(['node.type.page' => ['name' => 'Page']]);
+
+    $this->expectException(NotFoundHttpException::class);
+    $this->controller($storage, fn(): StorageInterface => $this->mockStorage([]))->bundleDiagram(new Request(), 'node', 'article');
   }
 
   /**
@@ -477,6 +477,11 @@ class DiagramControllerUnitTest extends UnitTestCase {
     $this->assertStringContainsString('has no config sync directory', (string) $build['source']['#message_list']['error'][0]);
     $this->assertArrayNotHasKey('diagram', $build);
     $this->assertSame('drexus.diagram', $build['full']['#url']->getRouteName());
+
+    $link = $build['switch']['links']['#links']['sync'];
+    $this->assertSame(['aria-current' => 'page'], $link['attributes']);
+    $this->assertSame('drexus.bundle_diagram', $link['url']->getRouteName());
+    $this->assertSame(['source' => 'sync'], $link['url']->getOption('query'));
   }
 
   /**

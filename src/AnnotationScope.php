@@ -55,31 +55,7 @@ class AnnotationScope {
    *   The ids, as array keys.
    */
   protected static function unrelated(array $nodes, array $edges, array $bundles): array {
-    $links = [];
-
-    foreach ($nodes as $node) {
-      $links[self::text($node, 'id')] = [];
-    }
-
-    foreach ([[$nodes, 'attach', 'id'], [$edges, 'from', 'to']] as [$items, $from_key, $to_key]) {
-      foreach ($items as $item) {
-        $from = self::text($item, $from_key);
-        $to = self::text($item, $to_key);
-
-        if ($from === '' || $to === '') {
-          continue;
-        }
-
-        if (isset($links[$from])) {
-          $links[$from][] = $to;
-        }
-
-        if (isset($links[$to])) {
-          $links[$to][] = $from;
-        }
-      }
-    }
-
+    $links = self::links($nodes, $edges);
     $visited = [];
     $dropped = [];
 
@@ -88,39 +64,113 @@ class AnnotationScope {
         continue;
       }
 
-      $group = [$start => TRUE];
-      $queue = [$start];
-      $elsewhere = FALSE;
-      $related = FALSE;
-
-      while ($queue !== []) {
-        foreach ($links[array_pop($queue)] as $id) {
-          if (isset($group[$id])) {
-            continue;
-          }
-
-          if (isset($links[$id])) {
-            $group[$id] = TRUE;
-            $queue[] = $id;
-          }
-          elseif (isset($bundles[self::bundleId($id)])) {
-            $related = TRUE;
-          }
-          // The id of a bundle has a dot. Any other id is of no known node.
-          elseif (str_contains(self::bundleId($id), '.')) {
-            $elsewhere = TRUE;
-          }
-        }
-      }
-
+      $group = self::group($start, $links);
       $visited += $group;
 
-      if ($elsewhere && !$related) {
+      if (self::isUnrelated($group, $links, $bundles)) {
         $dropped += $group;
       }
     }
 
     return $dropped;
+  }
+
+  /**
+   * Returns the ids that each annotation node connects to.
+   *
+   * @param array<int|string, mixed> $nodes
+   *   The annotation nodes.
+   * @param array<int|string, mixed> $edges
+   *   The annotation edges.
+   *
+   * @return array<int|string, string[]>
+   *   The ids, keyed by the id of the annotation node.
+   */
+  protected static function links(array $nodes, array $edges): array {
+    $links = [];
+    $pairs = [];
+
+    foreach ($nodes as $node) {
+      $id = self::text($node, 'id');
+      $links[$id] = [];
+      $pairs[] = [self::text($node, 'attach'), $id];
+    }
+
+    foreach ($edges as $edge) {
+      $pairs[] = [self::text($edge, 'from'), self::text($edge, 'to')];
+    }
+
+    foreach ($pairs as [$from, $to]) {
+      if ($from === '' || $to === '') {
+        continue;
+      }
+
+      if (isset($links[$from])) {
+        $links[$from][] = $to;
+      }
+
+      if (isset($links[$to])) {
+        $links[$to][] = $from;
+      }
+    }
+
+    return $links;
+  }
+
+  /**
+   * Returns the ids of the annotation nodes in the group of a node.
+   *
+   * @param int|string $start
+   *   The id of the node.
+   * @param array<int|string, string[]> $links
+   *   The ids that each annotation node connects to.
+   *
+   * @return array<int|string, true>
+   *   The ids, the given one included, as array keys.
+   */
+  protected static function group(int|string $start, array $links): array {
+    $group = [$start => TRUE];
+    $queue = [$start];
+
+    while ($queue !== []) {
+      $connected = array_fill_keys($links[array_pop($queue)], TRUE);
+      $next = array_diff_key(array_intersect_key($connected, $links), $group);
+      $group += $next;
+      array_push($queue, ...array_keys($next));
+    }
+
+    return $group;
+  }
+
+  /**
+   * Checks whether a group connects to bundles, but to none of the given ones.
+   *
+   * @param array<int|string, true> $group
+   *   The ids of the annotation nodes in the group, as array keys.
+   * @param array<int|string, string[]> $links
+   *   The ids that each annotation node connects to.
+   * @param array<string, true> $bundles
+   *   The ids of the given bundles, as array keys.
+   */
+  protected static function isUnrelated(array $group, array $links, array $bundles): bool {
+    $elsewhere = FALSE;
+
+    foreach (array_merge(...array_values(array_intersect_key($links, $group))) as $id) {
+      if (isset($links[$id])) {
+        continue;
+      }
+
+      $bundle_id = self::bundleId($id);
+
+      if (isset($bundles[$bundle_id])) {
+        return FALSE;
+      }
+
+      // The id of a bundle has a dot. Any other id is of no known node.
+      $elsewhere = $elsewhere || str_contains($bundle_id, '.');
+    }
+
+    return $elsewhere;
   }
 
   /**

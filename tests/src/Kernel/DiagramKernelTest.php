@@ -215,6 +215,43 @@ class DiagramKernelTest extends KernelTestBase {
   }
 
   /**
+   * Tests that a sync directory that can't be opened causes no PHP warning.
+   */
+  public function testUnreadableSyncDirectory(): void {
+    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
+    $this->container->get('config.storage.sync')->write('node.type.article', ['name' => 'Article']);
+
+    // The directory is on a virtual file system, which applies the mode to
+    // every system user.
+    chmod(Settings::get('config_sync_directory'), 0000);
+
+    $warnings = [];
+    set_error_handler(function (int $level, string $message) use (&$warnings): bool {
+      $warnings[] = $message;
+
+      return TRUE;
+    }, E_WARNING);
+
+    try {
+      $active = $this->bundleBuild('node', 'article');
+      $sync = $this->bundleBuild('node', 'article', ['source' => 'sync']);
+      $full = $this->build('sync');
+    }
+    finally {
+      restore_error_handler();
+    }
+
+    $this->assertSame([], $warnings);
+    $this->assertArrayHasKey('diagram', $active);
+    $this->assertSame('drexus.diagram', $active['switch']['links']['#links']['sync']['url']->getRouteName());
+
+    foreach ([$sync, $full] as $build) {
+      $this->assertArrayNotHasKey('diagram', $build);
+      $this->assertStringContainsString('The config sync directory could not be read.', (string) $build['source']['#message_list']['error'][0]);
+    }
+  }
+
+  /**
    * Tests a sync directory with a malformed extension list.
    */
   public function testMalformedExtensionList(): void {
@@ -315,6 +352,10 @@ class DiagramKernelTest extends KernelTestBase {
       'node.type.event',
       'node.type.page',
     ], $this->bundleConfigNames('node', 'article'));
+
+    // Venue is past the depth, and the field of event keeps it as its target.
+    $settings = $this->bundleBuild('node', 'article')['diagram']['#attached']['drupalSettings']['drexus'];
+    $this->assertSame(['venue' => 'venue'], $settings['config']['field.field.node.event.field_venue']['settings']['handler_settings']['target_bundles']);
 
     $deeper = $this->bundleConfigNames('node', 'article', ['depth' => '3']);
     $this->assertContains('node.type.venue', $deeper);

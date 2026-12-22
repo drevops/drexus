@@ -115,6 +115,11 @@ class ContentModelGraphUnitTest extends UnitTestCase {
 
     $names = ['node.type.a', 'taxonomy.vocabulary.tags', 'field.storage.node.topic', 'field.field.node.a.topic'];
     $this->assertEquals(array_intersect_key($config, array_flip($names)), $graph->configOf(['node.a', 'taxonomy_term.tags', 'product.shirt']));
+
+    // Nexus would draw a field with an emptied list to "Any".
+    $without_target = $graph->configOf(['node.a']);
+    $this->assertArrayNotHasKey('taxonomy.vocabulary.tags', $without_target);
+    $this->assertSame($config['field.field.node.a.topic'], $without_target['field.field.node.a.topic']);
   }
 
   /**

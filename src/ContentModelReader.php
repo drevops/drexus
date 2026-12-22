@@ -142,9 +142,9 @@ class ContentModelReader {
     }
 
     try {
-      $storage = $sync ? ($this->syncStorage)() : $this->activeStorage;
+      $names = $this->failOnWarning(fn(): array => ($sync ? ($this->syncStorage)() : $this->activeStorage)->listAll($prefix));
 
-      return in_array($prefix . $bundle, $storage->listAll($prefix), TRUE);
+      return in_array($prefix . $bundle, $names, TRUE);
     }
     catch (\Throwable) {
       return NULL;
@@ -196,12 +196,12 @@ class ContentModelReader {
     $name = NULL;
 
     try {
-      $storage = ($this->syncStorage)();
-      $keys_by_name = $this->keysByName($storage);
+      $storage = $this->failOnWarning($this->syncStorage);
+      $keys_by_name = $this->failOnWarning(fn(): array => $this->keysByName($storage));
 
       // Read 1 object at a time, so the message can name the broken file.
       foreach ($keys_by_name as $name => $keys) {
-        $config[$name] = $this->pickReadable($name, $storage->read($name), $keys, 'The file is missing, empty or does not hold a YAML mapping.');
+        $config[$name] = $this->pickReadable($name, $this->failOnWarning(fn(): mixed => $storage->read($name)), $keys, 'The file is missing, empty or does not hold a YAML mapping.');
       }
     }
     catch (ConfigDirectoryNotDefinedException) {
@@ -224,6 +224,45 @@ class ContentModelReader {
     }
 
     return $config;
+  }
+
+  /**
+   * Runs a callback, and throws when it causes a PHP warning.
+   *
+   * The file storage of core continues after a warning when it can't open the
+   * directory or a file.
+   *
+   * @param \Closure(): T $callback
+   *   The callback.
+   *
+   * @return T
+   *   What the callback returns.
+   *
+   * @throws \Throwable
+   *   An \ErrorException when the callback causes a warning that the @ operator
+   *   doesn't silence, or what the callback throws.
+   *
+   * @template T
+   */
+  protected function failOnWarning(\Closure $callback): mixed {
+    $reporting = error_reporting();
+
+    $previous = set_error_handler(static function (int $level, string $message, string $file, int $line) use ($reporting, &$previous): bool {
+      // The @ operator changes the reporting level during the call. A site that
+      // reports no warnings still needs the exception.
+      if ($level !== E_WARNING || error_reporting() !== $reporting) {
+        return $previous !== NULL && $previous($level, $message, $file, $line) !== FALSE;
+      }
+
+      throw new \ErrorException($message, 0, $level, $file, $line);
+    });
+
+    try {
+      return $callback();
+    }
+    finally {
+      restore_error_handler();
+    }
   }
 
   /**

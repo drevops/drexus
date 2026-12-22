@@ -64,7 +64,6 @@ class ContentModelGraph {
       }
       elseif (str_starts_with($name, ContentModelReader::FIELD_PREFIX)) {
         $entity_type = $this->text($data, 'entity_type');
-
         $bundle = $this->text($data, 'bundle');
 
         // Nexus draws no other entity type from its fields.
@@ -131,30 +130,48 @@ class ContentModelGraph {
    */
   public function configOf(array $ids): array {
     $config = [];
+    $names = array_merge(...array_map(fn(string $id): array => $this->names[$id] ?? [], $ids));
 
-    foreach ($ids as $id) {
-      foreach ($this->names[$id] ?? [] as $name) {
-        $data = $this->config[$name];
+    foreach ($names as $name) {
+      $data = $this->config[$name];
 
-        if (str_starts_with($name, ContentModelReader::FIELD_PREFIX)) {
-          $storage_name = $this->storageNames[$this->storageKey($data)] ?? NULL;
-
-          if ($storage_name !== NULL) {
-            $config[$storage_name] = $this->config[$storage_name];
-          }
-
-          if ($this->isReference($data) && $this->isNegated($data)) {
-            $bundles = $this->targetBundles($data);
-            $data['settings']['handler_settings']['target_bundles'] = array_combine($bundles, $bundles);
-            $data['settings']['handler_settings']['negate'] = FALSE;
-          }
-        }
-
+      if (!str_starts_with($name, ContentModelReader::FIELD_PREFIX)) {
         $config[$name] = $data;
+
+        continue;
       }
+
+      $storage_name = $this->storageNames[$this->storageKey($data)] ?? NULL;
+
+      if ($storage_name !== NULL) {
+        $config[$storage_name] = $this->config[$storage_name];
+      }
+
+      $config[$name] = $this->resolveNegation($data);
     }
 
     return $config;
+  }
+
+  /**
+   * Returns the config of a field with its negated target bundles resolved.
+   *
+   * @param array<string, mixed> $data
+   *   The config of the field.
+   *
+   * @return array<string, mixed>
+   *   The config. A field with no negated list stays as it is.
+   */
+  protected function resolveNegation(array $data): array {
+    if (!$this->isReference($data) || !$this->isNegated($data)) {
+      return $data;
+    }
+
+    $bundles = $this->targetBundles($data);
+    $data['settings']['handler_settings']['target_bundles'] = array_combine($bundles, $bundles);
+    $data['settings']['handler_settings']['negate'] = FALSE;
+
+    return $data;
   }
 
   /**
