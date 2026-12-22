@@ -30,9 +30,11 @@ class RequirementsHooksUnitTest extends UnitTestCase {
    *   The expected requirement severity.
    * @param list<string> $expected_description
    *   Substrings of the description, or none when no description is expected.
+   * @param list<string> $excluded_description
+   *   Substrings that the description must not contain.
    */
   #[DataProvider('dataProviderRuntimeRequirements')]
-  public function testRuntimeRequirements(array $dist, string $expected_value, RequirementSeverity $expected_severity, array $expected_description = []): void {
+  public function testRuntimeRequirements(array $dist, string $expected_value, RequirementSeverity $expected_severity, array $expected_description = [], array $excluded_description = []): void {
     $root = vfsStream::setup('root', NULL, ['libraries' => ['nexus' => ['dist' => $dist]]]);
 
     $requirement = $this->requirement($root->url());
@@ -50,6 +52,10 @@ class RequirementsHooksUnitTest extends UnitTestCase {
     foreach ($expected_description as $substring) {
       $this->assertStringContainsString($substring, (string) $requirement['description']);
     }
+
+    foreach ($excluded_description as $substring) {
+      $this->assertStringNotContainsString($substring, (string) $requirement['description']);
+    }
   }
 
   /**
@@ -64,9 +70,9 @@ class RequirementsHooksUnitTest extends UnitTestCase {
 
     return [
       'no files' => [[], 'Not installed', RequirementSeverity::Warning, [$js, $css, $releases]],
-      'no embed script' => [['nexus.css' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$js, $releases]],
-      'no stylesheet' => [['nexus.js' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$css, $releases]],
-      'embed script is a directory' => [['nexus.js' => [], 'nexus.css' => ''], 'Incomplete', RequirementSeverity::Warning, [$js]],
+      'no embed script' => [['nexus.css' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$js, $releases], [$css]],
+      'no stylesheet' => [['nexus.js' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$css, $releases], [$js]],
+      'embed script is a directory' => [['nexus.js' => [], 'nexus.css' => ''], 'Incomplete', RequirementSeverity::Warning, [$js], [$css]],
       'minimum version' => [$files + ['version.txt' => "1.2.0\n"], '1.2.0', RequirementSeverity::OK],
       'newer version' => [$files + ['version.txt' => '1.10.0'], '1.10.0', RequirementSeverity::OK],
       'older version' => [$files + ['version.txt' => '1.1.0'], '1.1.0', RequirementSeverity::Warning, ['1.2.0', $releases]],
