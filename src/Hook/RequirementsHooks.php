@@ -34,6 +34,11 @@ class RequirementsHooks {
    */
   protected const VERSION_PATH = 'libraries/nexus/dist/version.txt';
 
+  /**
+   * The longest version file that is read, in bytes.
+   */
+  protected const VERSION_LENGTH = 64;
+
   public function __construct(
     #[Autowire(param: 'app.root')]
     protected string $root,
@@ -80,7 +85,7 @@ class RequirementsHooks {
       ];
     }
 
-    if (version_compare($version, self::MINIMUM_VERSION, '<')) {
+    if ($this->isUnsupported($version)) {
       return [
         'value' => $version,
         'description' => $this->t('Drexus supports Nexus %minimum or later. Replace the %dir directory with a newer <a href=":url">Nexus release</a>.', [
@@ -99,6 +104,21 @@ class RequirementsHooks {
   }
 
   /**
+   * Checks whether a version is older than the supported minimum.
+   */
+  protected function isUnsupported(string $version): bool {
+    [$release] = explode('-', $version, 2);
+
+    // version_compare() ranks a numeric suffix, such as "-1", above the
+    // release, so a pre-release is detected by the suffix itself.
+    if ($release === self::MINIMUM_VERSION) {
+      return $version !== $release;
+    }
+
+    return version_compare($release, self::MINIMUM_VERSION, '<');
+  }
+
+  /**
    * Reads the version of the installed library.
    *
    * @return string|null
@@ -111,7 +131,14 @@ class RequirementsHooks {
       return NULL;
     }
 
-    $version = trim((string) file_get_contents($path, FALSE, NULL, 0, 64));
+    // 1 byte over the limit shows that the file is too long to be a version.
+    $contents = (string) file_get_contents($path, FALSE, NULL, 0, self::VERSION_LENGTH + 1);
+
+    if (strlen($contents) > self::VERSION_LENGTH) {
+      return NULL;
+    }
+
+    $version = trim($contents);
 
     return preg_match('/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/D', $version) === 1 ? $version : NULL;
   }
