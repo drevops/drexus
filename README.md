@@ -123,7 +123,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 
 ## Security
 
-The diagram page shows the configuration of every bundle and field, so its permission is marked as restricted. Drexus passes that configuration and the site name to the page in `drupalSettings`, which Drupal encodes as JSON. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes.
+The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. Dependencies, UUIDs and third-party settings stay on the server. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 

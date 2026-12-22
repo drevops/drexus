@@ -72,9 +72,9 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 
 ## Architecture
 
-- **Content model page**: `src/Controller/DiagramController.php` serves `/admin/reports/nexus` (permission `view nexus content model`). It reads the bundle and field config from the active config storage and passes it to the page in `drupalSettings.drexus`
+- **Content model page**: `src/Controller/DiagramController.php` serves `/admin/reports/nexus` (permission `view nexus content model`). It reads the bundle and field config from the active config storage and passes the keys listed in `DiagramController::KEYS`, those that the Nexus parser reads, to the page in `drupalSettings.drexus`
 - **Nexus embed**: `js/drexus.js` calls `Nexus.mount()` on the page's `[data-drexus-diagram]` element. The `drexus/nexus` library loads the Nexus release from `/libraries/nexus/dist/nexus.js`, which the module doesn't ship
-- **Nexus library in development and CI**: `composer.dev.json` declares the pinned Nexus release archive as a `drupal-library` package, so `assemble` installs it into `build/web/libraries/nexus` and Composer checks the archive's SHA-1 sum. To update Nexus, change the version in `version`, `url` and `require-dev`. Then set `shasum` to the SHA-1 sum of the new archive, and make the same changes to the package in the "Install the Nexus library" section of `README.md`
+- **Nexus library in development and CI**: `composer.dev.json` declares the pinned Nexus release archive as a `drupal-library` package, so `assemble` installs it into `build/web/libraries/nexus` and Composer checks the archive's SHA-1 sum. To update Nexus, change the version in `version`, `url` and `require-dev`. Then set `shasum` to the SHA-1 sum of the new archive, and make the same changes to the package in the "Install the Nexus library" section of `README.md`. Then compare the keys that `src/parser.js` reads in the new Nexus release with `DiagramController::KEYS`, and add each new key to the constant and its tests. The page drops a key that the constant doesn't list, so the diagram misses it without an error
 - **Status report**: `src/Hook/RequirementsHooks.php` warns when the Nexus library is missing
 - **Tests**: Unit, Kernel, Functional and FunctionalJavascript tests in `tests/src/`, and Jest tests in `js/drexus.test.js`
 

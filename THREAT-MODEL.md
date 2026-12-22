@@ -3,7 +3,7 @@
 
 ## System
 Drexus is a Drupal module, published on Drupal.org as `drupal/drexus`, that site owners install on their own Drupal 11 or 12 sites.
-It adds 1 administration page, `/admin/reports/nexus`, that passes the site's bundle and field configuration to the third-party Nexus JavaScript library, which draws it as a diagram in the browser.
+It adds 1 administration page, `/admin/reports/nexus`, that passes parts of the site's bundle and field configuration to the third-party Nexus JavaScript library. Nexus draws them as a diagram in the browser.
 The site owner installs Nexus separately into `libraries/nexus`; the module does not ship it.
 `tests/`, `scripts/`, `.github/` and the other `export-ignore` entries in `.gitattributes` do not ship.
 
@@ -11,12 +11,12 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 - P1 Anonymous visitor: anyone who can reach the site. Controls: request paths. Trusted for: nothing.
 - P2 Authenticated user without the `view nexus content model` permission. Controls: request paths and their own session. Trusted for: nothing on the diagram page.
 - P3 Content structure administrator: holds the bundle or field administration permissions of core. Controls: bundle and field labels, descriptions and help text in active config. Trusted for: editing the content model, not for running script in another user's browser.
-- P4 Diagram viewer: holds `view nexus content model` (marked `restrict access: true`). Controls: nothing the page reads. Trusted for: reading the full configuration of every bundle and field.
+- P4 Diagram viewer: holds `view nexus content model` (marked `restrict access: true`). Controls: nothing the page reads. Trusted for: reading the config keys that Nexus reads, for every bundle and field.
 - P5 Site owner: installs the module and the Nexus library. Controls: the file at `libraries/nexus/dist/nexus.js`. Trusted for: everything.
 - P6 Pull request author: opens pull requests against this repository. Controls: the code and scripts that CI runs. Trusted for: nothing beyond the pull request jobs (assumed).
 
 ## Assets
-- A1 Site configuration: the bundle, field storage and field config, which reveals the site's structure and module settings.
+- A1 Site configuration: the bundle, field storage and field config, which reveals the site's structure and module settings. The page gets only the keys that Nexus reads, such as labels, descriptions, default values and allowed values.
 - A2 Diagram viewer sessions: script that runs on the diagram page runs with the viewer's administrative privileges.
 - A3 Deploy credentials: the `DEPLOY_*` secrets of the `release` and `canary` environments that push to Drupal.org.
 
@@ -41,7 +41,7 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 - invariants:
   - I1 The `drexus.diagram` route requires the `view nexus content model` permission. Enforced: `drexus.routing.yml` `drexus.diagram`.
   - I2 The permission is marked `restrict access: true`. Enforced: `drexus.permissions.yml` `view nexus content model`.
-  - I3 The controller reads only config names under the content model prefixes, and takes no request input. Enforced: `src/Controller/DiagramController.php` `DiagramController::PREFIXES`, `DiagramController::modelConfig()`.
+  - I3 The controller reads only config names under the content model prefixes and takes no request input. It sends only the keys listed for each prefix. Enforced: `src/Controller/DiagramController.php` `DiagramController::KEYS`, `DiagramController::modelConfig()`.
   - I4 Config reaches the page only as `drupalSettings`, which core encodes as JSON. Enforced: `src/Controller/DiagramController.php` `DiagramController::diagram()`.
   - I5 The behavior writes its own messages with `textContent`. Enforced: `js/drexus.js` `Drupal.behaviors.drexus`.
 - sinks: `Nexus.mount()` with the config, and the element's `textContent`
