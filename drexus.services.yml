@@ -1,0 +1,3 @@
+services:
+  Drupal\drexus\NexusLibraryInstaller:
+    arguments: ['%app.root%', '@http_client']

@@ -4,7 +4,7 @@
 ## System
 Drexus is a Drupal module, published on Drupal.org as `drupal/drexus`, that site owners install on their own Drupal 11 or 12 sites.
 It adds 1 administration page, `/admin/reports/nexus`, that passes parts of the site's bundle and field configuration, from the active config or the config sync directory, and the annotations that other modules add, to the third-party Nexus JavaScript library. Nexus draws them as a diagram in the browser.
-The site owner installs Nexus separately into `libraries/nexus`; the module does not ship it.
+The site owner installs Nexus separately into `libraries/nexus`; the module does not ship it. The `drexus:install-library` console command downloads the pinned Nexus release from GitHub and installs it there.
 `tests/`, `scripts/`, `.github/` and the other `export-ignore` entries in `.gitattributes` do not ship.
 
 ## Principals
@@ -12,19 +12,24 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 - P2 Authenticated user without the `view nexus content model` permission. Controls: request paths and their own session. Trusted for: nothing on the diagram page.
 - P3 Content structure administrator: holds the bundle or field administration permissions of core. Controls: bundle and field labels, descriptions and help text in active config. Trusted for: editing the content model, not for running script in another user's browser.
 - P4 Diagram viewer: holds `view nexus content model` (marked `restrict access: true`). Controls: the `source` query parameter of the page. Trusted for: reading the config keys that Nexus reads, for every bundle and field, in the active config and in the config sync directory.
-- P5 Site owner: installs the module, the Nexus library and the other modules of the site. Controls: the file at `libraries/nexus/dist/nexus.js`, the files in the config sync directory, and which modules implement `hook_drexus_annotations_alter()`. Trusted for: everything.
+- P5 Site owner: installs the module, the Nexus library and the other modules of the site. Controls: the file at `libraries/nexus/dist/nexus.js`, the files in the config sync directory, which modules implement `hook_drexus_annotations_alter()`, and the console that runs the command of S4. Trusted for: everything.
 - P6 Pull request author: opens pull requests against this repository. Controls: the code and scripts that CI runs. Trusted for: nothing beyond the pull request jobs (assumed).
+- P7 Network attacker or compromised release host: sits between the site and GitHub, or controls what GitHub or its asset host sends. Controls: every response to the download of S4. Trusted for: nothing.
 
 ## Assets
 - A1 Site configuration: the bundle, field storage and field config, which reveals the site's structure and module settings. The page gets only the keys that Nexus reads, such as labels, descriptions, default values and allowed values. The config sync directory can hold a content model that is not live yet.
 - A2 Diagram viewer sessions: script that runs on the diagram page runs with the viewer's administrative privileges.
 - A3 Deploy credentials: the `DEPLOY_*` secrets of the `release` and `canary` environments that push to Drupal.org.
+- A4 Files under the web root: a file written there can run on the server, or as script in the browser of every visitor.
 
 ## Wanted
 - W1 A principal without `view nexus content model` reads the content model config. Where: S1. Why: A1 leaks site structure. (assumed)
 - W2 Config text written by P3 runs as script in P4's browser on the diagram page. Where: S1. Why: A2 escalates P3 to P4's privileges. (assumed)
 - W3 The development or CI tooling installs a Nexus archive other than the pinned release. Where: S3. Why: CI runs it with access to the build. (assumed)
 - W4 A pull request job reads the deploy secrets or pushes to Drupal.org. Where: S3. Why: A3. (assumed)
+- W5 P7 gets a file other than those of the pinned release under the web root, or a file outside `libraries/nexus` written. Where: S4. Why: A4, and A2 through the Nexus script.
+- W6 A principal other than P5 starts the download, or chooses its address, version or destination. Where: S4. Why: A4.
+- W7 A failed installation damages or removes the library that the site had. Where: S4. Why: the diagram page stops working.
 
 ## Not wanted
 
@@ -32,6 +37,7 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 - V1 An access finding names the principal, the request and the route requirement it passes.
 - V2 A script injection finding names the config key P3 sets or the annotation key a module fills from site data, the value, and the Drexus or Nexus code path that inserts it as HTML.
 - V3 Run `ahoy test-functional` for the access tests in `tests/src/Functional/DiagramFunctionalTest.php`, and `ahoy test-javascript` for the behavior tests in `js/drexus.test.js`.
+- V4 A finding on the download names the response of P7 and the check in `src/NexusLibraryInstaller.php` that it passes. Run `ahoy test-unit` for the tests in `tests/src/Unit/NexusLibraryInstallerUnitTest.php`.
 
 ## Surfaces
 ### S1 Content model page
@@ -52,7 +58,7 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 - sinks: `Nexus.mount()` with the config and the annotations, and the element's `textContent`. Without a `theme` option, Nexus picks one from the `nexusTheme` browser storage key or the system theme
 
 ### S2 Status report requirement
-- paths: `src/Hook/**`
+- paths: `src/Hook/**`, `src/NexusLibrary.php`
 - reached by: P5
 - input: whether `nexus.js` and `nexus.css` exist in `libraries/nexus/dist` under the Drupal root, and the text of `version.txt` there
 - invariants:
@@ -70,5 +76,22 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
   - I10 The `Assign author` job skips pull requests opened by `renovate[bot]`, so a Renovate digest update of its action never runs with the `pull-requests: write` token. Enforced: `.github/workflows/assign-author.yml` job `if`.
 - sinks: the Composer extraction into `build/web/libraries/nexus`, the deploy push
 
+### S4 Library installation command
+- paths: `src/NexusLibrary.php`, `src/NexusLibraryInstaller.php`, `src/Command/**`, `src/Drush/**`, `drexus.services.yml`
+- reached by: P5, P7
+- input: the HTTP response, the `--replace` flag, and the existing content of `libraries/nexus`
+- invariants:
+  - I16 The command runs only from the console, through Drush or the `dr` command of Drupal core. No route, form or hook calls the installer. Enforced: `drexus.routing.yml`, `src/Command/InstallLibraryCommand.php`.
+  - I17 The address is a constant HTTPS URL with the pinned version. The only option is the `--replace` flag. Enforced: `src/NexusLibrary.php` `NexusLibrary::ARCHIVE_URL`.
+  - I18 The whole archive must match the pinned SHA-256 digest, compared with `hash_equals()`, before it is decompressed or written. Until then it stays in memory, so no unverified data reaches the disk. SHA-256 covers the command and SHA-1 covers I7, because Composer supports only SHA-1 there. The digest comes from the same release that the archive does, so it protects against a later change of the archive and not against a release that was malicious when it was pinned. Enforced: `NexusLibraryInstaller::download()`.
+  - I19 The request goes through the HTTP client of Drupal, so the proxy and certificate settings of the site apply. It follows at most 3 redirects, to HTTPS only. It accepts any host, because GitHub sends release files from another host whose name can change, and I18 decides whether the content is used. It stops after 120 seconds or 10 MiB, and accepts only status 200. Enforced: `NexusLibraryInstaller::download()`.
+  - I20 The archive must expand to at most 20 MiB and 1000 entries. Every entry must be a file or a directory, so symbolic links, hard links and devices are rejected. A path that is absolute, or has a `.` or `..` segment, a backslash, a colon or a control character, is rejected. All entries are checked before the first one is written. Enforced: `NexusLibraryInstaller::extract()`, `NexusLibraryInstaller::entriesProblem()`.
+  - I21 Extraction happens in a new directory with a random name and mode `0700` beside `libraries/nexus`, not in the system temporary directory. The directory is moved into place only when it holds every file in `NexusLibrary::FILES`. Enforced: `NexusLibraryInstaller::install()`.
+  - I22 An existing library, or a symbolic link in its place, stays unless `--replace` is set. With `--replace`, the old library is moved aside, and moved back when the new one cannot take its place. A symbolic link is removed without its target. When the old library cannot be moved back, the message names the directory that holds it. A process that is killed between the 2 moves leaves the old library in that directory. Enforced: `NexusLibraryInstaller::swap()`, `NexusLibraryInstaller::install()`.
+  - I23 The temporary directory is deleted after success and after failure, and a message names it when it cannot be deleted. Enforced: `NexusLibraryInstaller::install()`.
+  - The unit tests cover I17 to I23: `tests/src/Unit/NexusLibraryInstallerUnitTest.php`.
+- sinks: the files in `libraries/nexus`, owned by the system user that runs the command, and the console output
+
 ## Global invariants
 - G1 The module sends config and annotations to the browser only on the `drexus.diagram` route. Enforced: `src/Controller/DiagramController.php` `DiagramController::diagram()`.
+- G2 Only the command of S4 sends a request to another server. Enforced: `src/NexusLibraryInstaller.php` `NexusLibraryInstaller::download()`.

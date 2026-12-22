@@ -7,6 +7,8 @@ namespace Drupal\drexus\Hook;
 use Drupal\Core\Extension\Requirement\RequirementSeverity;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
+use Drupal\drexus\Command\InstallLibraryCommand;
+use Drupal\drexus\NexusLibrary;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -17,22 +19,9 @@ class RequirementsHooks {
   use StringTranslationTrait;
 
   /**
-   * The lowest Nexus version that Drexus supports.
-   */
-  protected const MINIMUM_VERSION = '1.2.0';
-
-  /**
-   * The files Nexus needs, relative to the Drupal root.
-   */
-  protected const LIBRARY_FILES = [
-    'libraries/nexus/dist/nexus.js',
-    'libraries/nexus/dist/nexus.css',
-  ];
-
-  /**
    * The file that states the Nexus version, relative to the Drupal root.
    */
-  protected const VERSION_PATH = 'libraries/nexus/dist/version.txt';
+  protected const VERSION_PATH = NexusLibrary::DIRECTORY . '/dist/version.txt';
 
   /**
    * The longest version file that is read, in bytes.
@@ -62,14 +51,17 @@ class RequirementsHooks {
    *   The requirement's value, severity and, for a problem, description.
    */
   protected function libraryStatus(): array {
-    $missing = array_filter(self::LIBRARY_FILES, fn(string $path): bool => !is_file($this->root . '/' . $path));
+    $directory = $this->root . '/' . NexusLibrary::DIRECTORY;
+    $missing = array_filter(NexusLibrary::FILES, fn(string $file): bool => !is_file($directory . '/' . $file));
+    $command = 'drush ' . InstallLibraryCommand::NAME . (file_exists($directory) ? ' --replace' : '');
 
     if ($missing !== []) {
       return [
-        'value' => count($missing) === count(self::LIBRARY_FILES) ? $this->t('Not installed') : $this->t('Incomplete'),
-        'description' => $this->t('The content model diagram needs these missing files: %files. Extract a <a href=":url">Nexus release</a> archive into the %dir directory.', [
-          '%files' => '/' . implode(', /', $missing),
-          '%dir' => '/libraries/nexus',
+        'value' => count($missing) === count(NexusLibrary::FILES) ? $this->t('Not installed') : $this->t('Incomplete'),
+        'description' => $this->t('The content model diagram needs these missing files: %files. Run %command, or extract a <a href=":url">Nexus release</a> archive into the %dir directory.', [
+          '%files' => implode(', ', array_map(static fn(string $file): string => '/' . NexusLibrary::DIRECTORY . '/' . $file, $missing)),
+          '%command' => $command,
+          '%dir' => '/' . NexusLibrary::DIRECTORY,
           ':url' => 'https://github.com/drevops/nexus/releases',
         ]),
         'severity' => RequirementSeverity::Warning,
@@ -88,9 +80,10 @@ class RequirementsHooks {
     if ($this->isUnsupported($version)) {
       return [
         'value' => $version,
-        'description' => $this->t('Drexus supports Nexus %minimum or later. Replace the %dir directory with a newer <a href=":url">Nexus release</a>.', [
-          '%minimum' => self::MINIMUM_VERSION,
-          '%dir' => '/libraries/nexus',
+        'description' => $this->t('Drexus supports Nexus %minimum or later. Run %command, or replace the %dir directory with a newer <a href=":url">Nexus release</a>.', [
+          '%command' => $command,
+          '%minimum' => NexusLibrary::MINIMUM_VERSION,
+          '%dir' => '/' . NexusLibrary::DIRECTORY,
           ':url' => 'https://github.com/drevops/nexus/releases',
         ]),
         'severity' => RequirementSeverity::Warning,
@@ -111,11 +104,11 @@ class RequirementsHooks {
 
     // version_compare() ranks a numeric suffix, such as "-1", above the
     // release, so a pre-release is detected by the suffix itself.
-    if ($release === self::MINIMUM_VERSION) {
+    if ($release === NexusLibrary::MINIMUM_VERSION) {
       return $version !== $release;
     }
 
-    return version_compare($release, self::MINIMUM_VERSION, '<');
+    return version_compare($release, NexusLibrary::MINIMUM_VERSION, '<');
   }
 
   /**

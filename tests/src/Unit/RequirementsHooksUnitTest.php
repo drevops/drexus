@@ -67,15 +67,16 @@ class RequirementsHooksUnitTest extends UnitTestCase {
     $css = '/libraries/nexus/dist/nexus.css';
     $releases = 'https://github.com/drevops/nexus/releases';
     $unknown = 'Installed, version unknown';
+    $replace = 'drush drexus:install-library --replace';
 
     return [
-      'no files' => [[], 'Not installed', RequirementSeverity::Warning, [$js, $css, $releases]],
-      'no embed script' => [['nexus.css' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$js, $releases], [$css]],
+      'no files' => [[], 'Not installed', RequirementSeverity::Warning, [$js, $css, $releases, $replace]],
+      'no embed script' => [['nexus.css' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$js, $releases, $replace], [$css]],
       'no stylesheet' => [['nexus.js' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$css, $releases], [$js]],
       'embed script is a directory' => [['nexus.js' => [], 'nexus.css' => ''], 'Incomplete', RequirementSeverity::Warning, [$js], [$css]],
       'minimum version' => [$files + ['version.txt' => "1.2.0\n"], '1.2.0', RequirementSeverity::OK],
       'newer version' => [$files + ['version.txt' => '1.10.0'], '1.10.0', RequirementSeverity::OK],
-      'older version' => [$files + ['version.txt' => '1.1.0'], '1.1.0', RequirementSeverity::Warning, ['1.2.0', $releases]],
+      'older version' => [$files + ['version.txt' => '1.1.0'], '1.1.0', RequirementSeverity::Warning, ['1.2.0', $releases, $replace]],
       'pre-release of the minimum' => [$files + ['version.txt' => '1.2.0-rc.1'], '1.2.0-rc.1', RequirementSeverity::Warning, ['1.2.0']],
       'numeric pre-release of the minimum' => [$files + ['version.txt' => '1.2.0-1'], '1.2.0-1', RequirementSeverity::Warning, ['1.2.0']],
       'pre-release of a newer version' => [$files + ['version.txt' => '1.3.0-rc.1'], '1.3.0-rc.1', RequirementSeverity::OK],
@@ -87,6 +88,17 @@ class RequirementsHooksUnitTest extends UnitTestCase {
       'markup in the version file' => [$files + ['version.txt' => '1.2.0<script>'], $unknown, RequirementSeverity::Info],
       'oversized version file' => [$files + ['version.txt' => str_repeat('1', 100) . '.0.0'], $unknown, RequirementSeverity::Info],
     ];
+  }
+
+  /**
+   * Tests that a site with no library directory gets the plain command.
+   */
+  public function testRuntimeRequirementsNoLibrary(): void {
+    $requirement = $this->requirement(vfsStream::setup()->url());
+
+    $this->assertSame('Not installed', (string) $requirement['value']);
+    $this->assertStringContainsString('drush drexus:install-library', (string) $requirement['description']);
+    $this->assertStringNotContainsString('--replace', (string) $requirement['description']);
   }
 
   /**

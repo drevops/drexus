@@ -55,8 +55,8 @@ lullabot
 mglaman
 mikey
 multisite
-mymodule
 myextension
+mymodule
 nohup
 normalise
 noscript
@@ -91,7 +91,9 @@ testmode
 trycloudflare
 twigcs
 twigcsfixer
+typeflag
 updatedb
+ustar
 vfsstream
 vincentlanglet
 waxc
