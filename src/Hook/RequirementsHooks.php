@@ -10,16 +10,34 @@ use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Reports whether the Nexus library is installed.
+ * Reports whether the Nexus library is complete and recent enough.
  */
 class RequirementsHooks {
 
   use StringTranslationTrait;
 
   /**
-   * The path of the Nexus embed script, relative to the Drupal root.
+   * The lowest Nexus version that Drexus supports.
    */
-  protected const LIBRARY_PATH = 'libraries/nexus/dist/nexus.js';
+  protected const MINIMUM_VERSION = '1.2.0';
+
+  /**
+   * The files Nexus needs, relative to the Drupal root.
+   */
+  protected const LIBRARY_FILES = [
+    'libraries/nexus/dist/nexus.js',
+    'libraries/nexus/dist/nexus.css',
+  ];
+
+  /**
+   * The file that states the Nexus version, relative to the Drupal root.
+   */
+  protected const VERSION_PATH = 'libraries/nexus/dist/version.txt';
+
+  /**
+   * The longest version file that is read, in bytes.
+   */
+  protected const VERSION_LENGTH = 64;
 
   public function __construct(
     #[Autowire(param: 'app.root')]
@@ -34,25 +52,95 @@ class RequirementsHooks {
    */
   #[Hook('runtime_requirements')]
   public function runtimeRequirements(): array {
-    $requirement = [
-      'title' => $this->t('Nexus library'),
+    return ['drexus_nexus_library' => ['title' => $this->t('Nexus library')] + $this->libraryStatus()];
+  }
+
+  /**
+   * Describes the state of the installed library.
+   *
+   * @return array<string, mixed>
+   *   The requirement's value, severity and, for a problem, description.
+   */
+  protected function libraryStatus(): array {
+    $missing = array_filter(self::LIBRARY_FILES, fn(string $path): bool => !is_file($this->root . '/' . $path));
+
+    if ($missing !== []) {
+      return [
+        'value' => count($missing) === count(self::LIBRARY_FILES) ? $this->t('Not installed') : $this->t('Incomplete'),
+        'description' => $this->t('The content model diagram needs these missing files: %files. Extract a <a href=":url">Nexus release</a> archive into the %dir directory.', [
+          '%files' => '/' . implode(', /', $missing),
+          '%dir' => '/libraries/nexus',
+          ':url' => 'https://github.com/drevops/nexus/releases',
+        ]),
+        'severity' => RequirementSeverity::Warning,
+      ];
+    }
+
+    $version = $this->installedVersion();
+
+    if ($version === NULL) {
+      return [
+        'value' => $this->t('Installed, version unknown'),
+        'severity' => RequirementSeverity::Info,
+      ];
+    }
+
+    if ($this->isUnsupported($version)) {
+      return [
+        'value' => $version,
+        'description' => $this->t('Drexus supports Nexus %minimum or later. Replace the %dir directory with a newer <a href=":url">Nexus release</a>.', [
+          '%minimum' => self::MINIMUM_VERSION,
+          '%dir' => '/libraries/nexus',
+          ':url' => 'https://github.com/drevops/nexus/releases',
+        ]),
+        'severity' => RequirementSeverity::Warning,
+      ];
+    }
+
+    return [
+      'value' => $version,
+      'severity' => RequirementSeverity::OK,
     ];
+  }
 
-    if (is_file($this->root . '/' . self::LIBRARY_PATH)) {
-      $requirement['value'] = $this->t('Installed');
-      $requirement['severity'] = RequirementSeverity::OK;
-    }
-    else {
-      $requirement['value'] = $this->t('Not installed');
-      $requirement['description'] = $this->t('The content model diagram needs the Nexus library at %path. Extract a <a href=":url">Nexus release</a> archive into the %dir directory.', [
-        '%path' => '/' . self::LIBRARY_PATH,
-        '%dir' => '/libraries/nexus',
-        ':url' => 'https://github.com/drevops/nexus/releases',
-      ]);
-      $requirement['severity'] = RequirementSeverity::Warning;
+  /**
+   * Checks whether a version is older than the supported minimum.
+   */
+  protected function isUnsupported(string $version): bool {
+    [$release] = explode('-', $version, 2);
+
+    // version_compare() ranks a numeric suffix, such as "-1", above the
+    // release, so a pre-release is detected by the suffix itself.
+    if ($release === self::MINIMUM_VERSION) {
+      return $version !== $release;
     }
 
-    return ['drexus_nexus_library' => $requirement];
+    return version_compare($release, self::MINIMUM_VERSION, '<');
+  }
+
+  /**
+   * Reads the version of the installed library.
+   *
+   * @return string|null
+   *   The version, or NULL when the library doesn't state a readable one.
+   */
+  protected function installedVersion(): ?string {
+    $path = $this->root . '/' . self::VERSION_PATH;
+
+    if (!is_file($path) || !is_readable($path)) {
+      return NULL;
+    }
+
+    // 1 byte over the limit shows that the file is too long to be a version.
+    $contents = (string) file_get_contents($path, FALSE, NULL, 0, self::VERSION_LENGTH + 1);
+
+    if (strlen($contents) > self::VERSION_LENGTH) {
+      return NULL;
+    }
+
+    $version = trim($contents);
+
+    return preg_match('/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/D', $version) === 1 ? $version : NULL;
   }
 
 }

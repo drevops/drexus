@@ -49,9 +49,9 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 ### S2 Status report requirement
 - paths: `src/Hook/**`
 - reached by: P5
-- input: whether `libraries/nexus/dist/nexus.js` exists under the Drupal root
+- input: whether `nexus.js` and `nexus.css` exist in `libraries/nexus/dist` under the Drupal root, and the text of `version.txt` there
 - invariants:
-  - I6 The requirement checks a fixed path under `app.root` and interpolates only constants into its description. Enforced: `src/Hook/RequirementsHooks.php` `RequirementsHooks::runtimeRequirements()`.
+  - I6 The requirement reads only fixed paths under `app.root`. Its descriptions interpolate only constants. It shows the text of `version.txt` only when that text is a version number. Enforced: `src/Hook/RequirementsHooks.php` `RequirementsHooks::libraryStatus()`, `RequirementsHooks::installedVersion()`.
 - sinks: the status report page
 
 ### S3 Development and CI tooling
