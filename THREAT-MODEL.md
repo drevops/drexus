@@ -37,7 +37,7 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 ### S1 Content model page
 - paths: `drexus.routing.yml`, `drexus.permissions.yml`, `drexus.libraries.yml`, `drexus.links.menu.yml`, `src/Controller/**`, `js/drexus.js`, `css/drexus.css`
 - reached by: P1, P2, P3, P4
-- input: bundle and field config in the active config storage (set by P3), the YAML files in the config sync directory (set by P5), the `source` query parameter (set by any principal, read only after the permission check), the site name, the active theme and its base themes, the annotations that modules add through `hook_drexus_annotations_alter()` (module code set by P5, which can build text from site data that P1, P2 or P3 wrote), and the Nexus script at `/libraries/nexus/dist/nexus.js` (set by P5)
+- input: bundle and field config in the active config storage (set by P3), the YAML files in the config sync directory (set by P5, or uploaded by a holder of core's restricted `import configuration` permission), the `source` query parameter (set by any principal, read only after the permission check), the site name, the active theme and its base themes, the annotations that modules add through `hook_drexus_annotations_alter()` (module code set by P5, which can build text from site data that P1, P2 or P3 wrote), and the Nexus script at `/libraries/nexus/dist/nexus.js` (set by P5)
 - invariants:
   - I1 The `drexus.diagram` route requires the `view nexus content model` permission. Enforced: `drexus.routing.yml` `drexus.diagram`.
   - I2 The permission is marked `restrict access: true`. Enforced: `drexus.permissions.yml` `view nexus content model`.
