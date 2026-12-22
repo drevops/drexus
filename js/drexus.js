@@ -22,6 +22,27 @@
     element.hidden = true;
   }
 
+  /**
+   * Returns the Nexus theme that matches the admin page.
+   *
+   * @param {string[] | undefined} darkModeClasses
+   * The classes that the admin theme sets on the root element in dark mode, or
+   * undefined for a theme that is not supported.
+   * @return {string | undefined}
+   * The 'dark' or 'light' theme, or undefined to leave the choice to Nexus.
+   */
+  function pageTheme(darkModeClasses) {
+    if (!darkModeClasses) {
+      return undefined;
+    }
+
+    const dark = darkModeClasses.some((name) =>
+      document.documentElement.classList.contains(name),
+    );
+
+    return dark ? 'dark' : 'light';
+  }
+
   Drupal.behaviors.drexus = {
     attach(context) {
       once('drexus', '[data-drexus-diagram]', context).forEach((element) => {
@@ -31,12 +52,14 @@
         }
 
         const settings = drupalSettings.drexus;
+        const options = { config: settings.config, title: settings.title };
+        const theme = pageTheme(settings.darkModeClasses);
 
-        window.Nexus.mount(element, {
-          config: settings.config,
-          title: settings.title,
-          theme: 'light',
-        }).catch((error) => {
+        if (theme) {
+          options.theme = theme;
+        }
+
+        window.Nexus.mount(element, options).catch((error) => {
           showError(
             element,
             Drupal.t('Nexus could not draw the content model: @message', {

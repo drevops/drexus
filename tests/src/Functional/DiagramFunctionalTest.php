@@ -81,6 +81,8 @@ class DiagramFunctionalTest extends BrowserTestBase {
     $this->assertSame('Article', $settings['drexus']['config']['node.type.article']['name']);
     $this->assertArrayNotHasKey('uuid', $settings['drexus']['config']['node.type.article']);
     $this->assertArrayNotHasKey('system.site', $settings['drexus']['config']);
+    // Stark is not a supported admin theme, so Nexus picks its own theme.
+    $this->assertArrayNotHasKey('darkModeClasses', $settings['drexus']);
   }
 
   /**

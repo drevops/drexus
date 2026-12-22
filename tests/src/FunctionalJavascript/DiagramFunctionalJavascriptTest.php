@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drexus\FunctionalJavascript;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -34,6 +35,51 @@ class DiagramFunctionalJavascriptTest extends DrexusFunctionalJavascriptTestBase
     $this->assertJsCondition('typeof window.Nexus !== "undefined"');
     $this->assertJsCondition('document.querySelector("[data-drexus-diagram]").shadowRoot !== null', 20000);
     $this->createAutoScreenshot();
+  }
+
+  /**
+   * Tests that the diagram follows the dark mode of the admin theme.
+   *
+   * @param string $setting
+   *   The dark mode setting of Default Admin.
+   * @param bool|null $dark
+   *   Whether the diagram is expected to be dark, or NULL to follow the system
+   *   theme of the browser.
+   */
+  #[DataProvider('dataProviderAdminDarkMode')]
+  public function testAdminDarkMode(string $setting, ?bool $dark): void {
+    $this->container->get('theme_installer')->install(['default_admin']);
+    $this->config('system.theme')->set('admin', 'default_admin')->save();
+    $this->config('default_admin.settings')->set('enable_dark_mode', $setting)->save();
+
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model', 'view the administration theme']));
+
+    // Auto follows the system theme of the browser, which varies by machine.
+    $dark ??= (bool) $this->getSession()->evaluateScript('window.matchMedia("(prefers-color-scheme: dark)").matches');
+
+    // Nexus falls back to the theme saved in the browser, so save the opposite
+    // one.
+    $saved = $dark ? 'light' : 'dark';
+    $this->getSession()->executeScript(sprintf('localStorage.setItem("nexusTheme", "%s")', $saved));
+
+    $this->drupalGet('admin/reports/nexus');
+
+    // Nexus marks its theme with a class inside its shadow root.
+    $class = $dark ? 'sl-theme-dark' : 'sl-theme-light';
+    $this->assertJsCondition(sprintf('document.querySelector("[data-drexus-diagram]").shadowRoot?.querySelector(".%s") != null', $class), 20000);
+    $this->createAutoScreenshot();
+  }
+
+  /**
+   * Provides data for testing the admin dark mode.
+   */
+  public static function dataProviderAdminDarkMode(): array {
+    return [
+      'dark mode on' => ['1', TRUE],
+      'dark mode off' => ['0', FALSE],
+      'dark mode auto' => ['auto', NULL],
+    ];
   }
 
 }

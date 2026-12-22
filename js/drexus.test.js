@@ -45,6 +45,7 @@ describe('Drupal.behaviors.drexus', () => {
     delete global.drupalSettings;
     delete global.once;
     delete window.Nexus;
+    document.documentElement.className = '';
   });
 
   it('mounts Nexus with the config and title from drupalSettings', () => {
@@ -58,8 +59,36 @@ describe('Drupal.behaviors.drexus', () => {
     expect(window.Nexus.mount).toHaveBeenCalledWith(element, {
       config: settings.config,
       title: 'My site',
-      theme: 'light',
     });
+  });
+
+  it.each([
+    ['dark for a dark page', ['dark-mode'], 'dark-mode', 'dark'],
+    [
+      'dark for any class of the theme',
+      ['dark-mode', 'gin--dark-mode'],
+      'gin--dark-mode',
+      'dark',
+    ],
+    ['light for a light page', ['dark-mode'], '', 'light'],
+    ['light for a theme with no dark mode', [], 'dark-mode', 'light'],
+  ])('passes %s', (_, darkModeClasses, rootClass, theme) => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
+    global.drupalSettings.drexus = { ...settings, darkModeClasses };
+    document.documentElement.className = rootClass;
+
+    Drupal.behaviors.drexus.attach(document);
+
+    expect(window.Nexus.mount.mock.calls[0][1].theme).toBe(theme);
+  });
+
+  it('leaves the theme to Nexus for an unsupported admin theme', () => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
+    document.documentElement.className = 'dark-mode';
+
+    Drupal.behaviors.drexus.attach(document);
+
+    expect(window.Nexus.mount.mock.calls[0][1]).not.toHaveProperty('theme');
   });
 
   it('mounts Nexus once when the behavior attaches again', () => {

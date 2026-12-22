@@ -4,7 +4,8 @@
  */
 
 .drexus-diagram {
-  border: 1px solid #d3d4d9;
+  /* A translucent grey contrasts with both light and dark page backgrounds. */
+  border: 1px solid rgb(128 128 132 / 35%);
   border-radius: 0.5rem;
   height: calc(100dvh - 12rem);
   min-height: 30rem;
