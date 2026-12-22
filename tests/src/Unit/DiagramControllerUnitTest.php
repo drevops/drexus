@@ -124,8 +124,8 @@ class DiagramControllerUnitTest extends UnitTestCase {
    * @param string $error
    *   The expected JSON error.
    */
-  #[DataProvider('dataProviderUnencodableAnnotations')]
-  public function testUnencodableAnnotations(mixed $label, string $error): void {
+  #[DataProvider('dataProviderInvalidJsonAnnotations')]
+  public function testInvalidJsonAnnotations(mixed $label, string $error): void {
     $logger = $this->createMock(LoggerChannelInterface::class);
     $logger->expects($this->once())->method('warning')->with($this->stringContains('cannot be encoded as JSON'), ['@error' => $error]);
 
@@ -140,7 +140,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
   /**
    * Provides data for testing the annotations that JSON can't hold.
    */
-  public static function dataProviderUnencodableAnnotations(): array {
+  public static function dataProviderInvalidJsonAnnotations(): array {
     // The label is the 6th level of drupalSettings, so an array of 508 levels
     // ends 1 level over the limit of 512.
     $deep = [];
