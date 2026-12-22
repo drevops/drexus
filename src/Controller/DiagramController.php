@@ -59,11 +59,11 @@ class DiagramController extends ControllerBase {
    * The supported admin themes, with their dark mode classes on the root.
    *
    * A theme with no class has no dark mode. A theme with a class also covers
-   * its sub-themes. Default Admin uses a different class in early Drupal 11.4
-   * releases.
+   * its sub-themes.
    */
   protected const DARK_MODE_CLASSES = [
     'claro' => [],
+    // Early Drupal 11.4 releases set the Gin class.
     'default_admin' => ['dark-mode', 'gin--dark-mode'],
     'gin' => ['gin--dark-mode'],
   ];

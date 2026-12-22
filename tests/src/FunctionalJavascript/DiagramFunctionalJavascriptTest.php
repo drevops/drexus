@@ -42,17 +42,26 @@ class DiagramFunctionalJavascriptTest extends DrexusFunctionalJavascriptTestBase
    *
    * @param string $setting
    *   The dark mode setting of Default Admin.
-   * @param bool $dark
-   *   Whether the diagram is expected to be dark.
+   * @param bool|null $dark
+   *   Whether the diagram is expected to be dark, or NULL to follow the system
+   *   theme of the browser.
    */
   #[DataProvider('dataProviderAdminDarkMode')]
-  public function testAdminDarkMode(string $setting, bool $dark): void {
+  public function testAdminDarkMode(string $setting, ?bool $dark): void {
     $this->container->get('theme_installer')->install(['default_admin']);
     $this->config('system.theme')->set('admin', 'default_admin')->save();
     $this->config('default_admin.settings')->set('enable_dark_mode', $setting)->save();
 
     $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
     $this->drupalLogin($this->drupalCreateUser(['view nexus content model', 'view the administration theme']));
+
+    // Auto follows the system theme of the browser, which varies by machine.
+    $dark ??= (bool) $this->getSession()->evaluateScript('window.matchMedia("(prefers-color-scheme: dark)").matches');
+
+    // Nexus falls back to the theme saved in the browser, so save the opposite
+    // one.
+    $saved = $dark ? 'light' : 'dark';
+    $this->getSession()->executeScript(sprintf('localStorage.setItem("nexusTheme", "%s")', $saved));
 
     $this->drupalGet('admin/reports/nexus');
 
@@ -69,6 +78,7 @@ class DiagramFunctionalJavascriptTest extends DrexusFunctionalJavascriptTestBase
     return [
       'dark mode on' => ['1', TRUE],
       'dark mode off' => ['0', FALSE],
+      'dark mode auto' => ['auto', NULL],
     ];
   }
 

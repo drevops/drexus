@@ -91,6 +91,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
       'standalone Gin' => ['gin', [], ['gin--dark-mode']],
       'sub-theme of Gin' => ['my_admin', ['gin', 'claro'], ['gin--dark-mode']],
       'sub-theme of Default Admin' => ['my_admin', ['default_admin'], ['dark-mode', 'gin--dark-mode']],
+      'nearest base theme wins' => ['my_admin', ['gin', 'default_admin'], ['gin--dark-mode']],
       'sub-theme of Claro' => ['my_admin', ['claro'], NULL],
       'unsupported theme' => ['stark', [], NULL],
       'unsupported theme with an unsupported base' => ['my_theme', ['stable9'], NULL],
