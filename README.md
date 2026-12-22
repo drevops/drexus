@@ -31,7 +31,7 @@ Bring Nexus content model diagrams into your Drupal site
 
 ![The Content model page, where Drexus draws a site's content types, vocabulary, media types, block type and user as 1 diagram](screenshot.png)
 
-**Drexus** draws your Drupal site's content model as a diagram on an administration page. It's for site builders and developers who need to see how the site's bundles, fields and references connect. Drexus reads the site's active configuration and passes it to [Nexus](https://github.com/drevops/nexus), which draws every bundle, field and reference on 1 canvas.
+**Drexus** draws your Drupal site's content model as a diagram on an administration page. It's for site builders and developers who need to see how the site's bundles, fields and references connect. Drexus reads the site's active configuration or its config sync directory, and passes the config to [Nexus](https://github.com/drevops/nexus), which draws every bundle, field and reference on 1 canvas.
 
 ## Features
 

@@ -19,6 +19,7 @@ use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Psr\Log\LogLevel;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -136,8 +137,8 @@ class DiagramControllerUnitTest extends UnitTestCase {
     return [
       'malformed YAML' => [new UnsupportedDataTypeConfigException('Malformed inline YAML string'), 'Malformed inline YAML string'],
       'text only' => [new \TypeError('Return value must be of type array'), 'Return value must be of type array'],
-      'empty file' => [[], 'The file is empty or missing.'],
-      'deleted file' => [FALSE, 'The file is empty or missing.'],
+      'empty file' => [[], 'The file is missing, empty or does not hold a YAML mapping.'],
+      'deleted file' => [FALSE, 'The file is missing, empty or does not hold a YAML mapping.'],
       'value that JSON cannot hold' => [['name' => NAN], 'Inf and NaN cannot be JSON encoded'],
     ];
   }
@@ -211,7 +212,14 @@ class DiagramControllerUnitTest extends UnitTestCase {
    */
   protected function mockLogger(string $name, string $error): LoggerChannelFactoryInterface {
     $logger = $this->createMock(LoggerChannelInterface::class);
-    $logger->expects($this->once())->method('warning')->with($this->stringContains('config sync directory'), ['@name' => $name, '@error' => $error]);
+    $logger->expects($this->once())->method('log')->willReturnCallback(function (string $level, string $message, array $context) use ($name, $error): void {
+      $this->assertSame(LogLevel::WARNING, $level);
+      $this->assertStringContainsString('config sync directory', $message);
+      $this->assertStringContainsString('(line %line of %file)', $message);
+      $this->assertSame($name, $context['@name']);
+      $this->assertSame($error, (string) $context['@message']);
+      $this->assertInstanceOf(\Throwable::class, $context['exception']);
+    });
 
     $logger_factory = $this->createMock(LoggerChannelFactoryInterface::class);
     $logger_factory->expects($this->once())->method('get')->with('drexus')->willReturn($logger);

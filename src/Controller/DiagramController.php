@@ -13,11 +13,15 @@ use Drupal\Core\Controller\ControllerBase;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Theme\ThemeManagerInterface;
 use Drupal\Core\Url;
+use Drupal\Core\Utility\Error;
+use Psr\Log\LogLevel;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Draws the site's content model with Nexus.
+ *
+ * @phpstan-consistent-constructor
  */
 class DiagramController extends ControllerBase {
 
@@ -95,7 +99,7 @@ class DiagramController extends ControllerBase {
    * @param \Drupal\Core\Theme\ThemeManagerInterface $themeManager
    *   The theme manager.
    */
-  final public function __construct(
+  public function __construct(
     protected StorageInterface $activeStorage,
     protected \Closure $syncStorage,
     protected ThemeManagerInterface $themeManager,
@@ -404,7 +408,13 @@ class DiagramController extends ControllerBase {
 
       // Read 1 object at a time, so the message can name the broken file.
       foreach ($keys_by_name as $name => $keys) {
-        $config[$name] = $this->pick($storage->read($name) ?: throw new StorageException('The file is empty or missing.'), $keys);
+        $data = $storage->read($name);
+
+        if (!$data) {
+          throw new StorageException('The file is missing, empty or does not hold a YAML mapping.');
+        }
+
+        $config[$name] = $this->pick($data, $keys);
         $error = $this->jsonError(['config' => [$name => $config[$name]]]);
 
         if ($error !== NULL) {
@@ -417,10 +427,8 @@ class DiagramController extends ControllerBase {
     }
     // A YAML file that holds only text causes a TypeError in core.
     catch (\Throwable $exception) {
-      $this->getLogger('drexus')->warning('The content model diagram could not read @name from the config sync directory: @error', [
-        '@name' => $name ?? 'the config list',
-        '@error' => $exception->getMessage(),
-      ]);
+      $message = 'The content model diagram could not read @name from the config sync directory. ' . Error::DEFAULT_ERROR_MESSAGE;
+      Error::logException($this->getLogger('drexus'), $exception, $message, ['@name' => $name ?? 'the config list'], LogLevel::WARNING);
 
       if ($name === NULL) {
         return $this->t('The config sync directory could not be read. The site log has the details.');
@@ -430,7 +438,7 @@ class DiagramController extends ControllerBase {
     }
 
     if ($config === []) {
-      return $this->t('The config sync directory is missing, cannot be read or has no content model config. Export the config of the site to fill it.');
+      return $this->t('The config sync directory is missing, cannot be read or has no content model config.');
     }
 
     return $config;
