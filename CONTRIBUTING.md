@@ -300,7 +300,7 @@ Maintainers turn on these settings in the repository's **Settings**, so the work
 | Dependabot alerts | On |
 | Private vulnerability reporting | On |
 | Default workflow token | Read-only |
-| Default branch ruleset | Required checks, with no deletion and no force push, on the default branch and the major branches, such as `2.x` |
+| Default branch ruleset | A pull request and required checks, with no deletion and no force push, on the default branch and the major branches, such as `2.x` |
 | `tags` ruleset | Only the maintain and admin roles create, move or delete a tag |
 | `release` environment | Required reviewers approve each version tag before it deploys |
 
