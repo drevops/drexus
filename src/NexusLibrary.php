@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\drexus;
 
+use Drupal\drexus\Command\InstallLibraryCommand;
+
 /**
  * Describes the Nexus library that Drexus loads.
  */
@@ -20,9 +22,14 @@ final class NexusLibrary {
   public const string SHA256 = '5a3fa97785b7640d0e5c40a78ed6a413dbca5fdb4e0381fcec6a225d7b1f5516';
 
   /**
+   * The address of the Nexus releases.
+   */
+  public const string RELEASES_URL = 'https://github.com/drevops/nexus/releases';
+
+  /**
    * The address of the release archive of the installed version.
    */
-  public const string ARCHIVE_URL = 'https://github.com/drevops/nexus/releases/download/' . self::VERSION . '/nexus-' . self::VERSION . '.tar.gz';
+  public const string ARCHIVE_URL = self::RELEASES_URL . '/download/' . self::VERSION . '/nexus-' . self::VERSION . '.tar.gz';
 
   /**
    * The lowest Nexus version that Drexus supports.
@@ -65,5 +72,25 @@ final class NexusLibrary {
     'aspx',
     'jsp',
   ];
+
+  /**
+   * Checks whether something is at a path, also a broken symbolic link.
+   */
+  public static function pathExists(string $path): bool {
+    return file_exists($path) || is_link($path);
+  }
+
+  /**
+   * Returns the console command that installs the library on a site.
+   *
+   * @param string $root
+   *   The Drupal root.
+   *
+   * @return string
+   *   The command name, with the option that the existing files call for.
+   */
+  public static function installCommand(string $root): string {
+    return InstallLibraryCommand::NAME . (self::pathExists($root . '/' . self::DIRECTORY) ? ' --replace' : '');
+  }
 
 }

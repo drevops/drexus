@@ -46,17 +46,19 @@
   Drupal.behaviors.drexus = {
     attach(context) {
       once('drexus', '[data-drexus-diagram]', context).forEach((element) => {
+        const settings = drupalSettings.drexus;
+
         if (typeof window.Nexus === 'undefined') {
           showError(
             element,
             Drupal.t(
-              'The Nexus library is not installed. Run "drush drexus:install-library" or "vendor/bin/dr drexus:install-library", or see the status report.',
+              'The Nexus library is not installed. Run "drush @command" or "vendor/bin/dr @command", or see the status report.',
+              { '@command': settings.installCommand },
             ),
           );
           return;
         }
 
-        const settings = drupalSettings.drexus;
         const options = { config: settings.config, title: settings.title };
         const theme = pageTheme(settings.darkModeClasses);
 

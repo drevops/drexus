@@ -11,6 +11,7 @@ use org\bovigo\vfs\vfsStream;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Tests the Nexus library requirement.
@@ -101,6 +102,26 @@ class RequirementsHooksUnitTest extends UnitTestCase {
     $this->assertStringContainsString('drush drexus:install-library', (string) $requirement['description']);
     $this->assertStringContainsString('vendor/bin/dr drexus:install-library', (string) $requirement['description']);
     $this->assertStringNotContainsString('--replace', (string) $requirement['description']);
+  }
+
+  /**
+   * Tests that a broken symbolic link gets the command that replaces it.
+   */
+  public function testRuntimeRequirementsBrokenSymlink(): void {
+    // The virtual file system of vfsStream has no symbolic links.
+    $root = $this->root . '/sites/simpletest/drexus-' . bin2hex(random_bytes(8));
+    mkdir($root . '/libraries', 0777, TRUE);
+    symlink($root . '/missing', $root . '/libraries/nexus');
+
+    try {
+      $requirement = $this->requirement($root);
+    }
+    finally {
+      (new Filesystem())->remove($root);
+    }
+
+    $this->assertSame('Not installed', (string) $requirement['value']);
+    $this->assertStringContainsString('drush drexus:install-library --replace', (string) $requirement['description']);
   }
 
   /**

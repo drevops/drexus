@@ -7,7 +7,6 @@ namespace Drupal\drexus\Hook;
 use Drupal\Core\Extension\Requirement\RequirementSeverity;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
-use Drupal\drexus\Command\InstallLibraryCommand;
 use Drupal\drexus\NexusLibrary;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -53,7 +52,7 @@ class RequirementsHooks {
   protected function libraryStatus(): array {
     $directory = $this->root . '/' . NexusLibrary::DIRECTORY;
     $missing = array_filter(NexusLibrary::FILES, fn(string $file): bool => !is_file($directory . '/' . $file));
-    $command = InstallLibraryCommand::NAME . (file_exists($directory) ? ' --replace' : '');
+    $command = NexusLibrary::installCommand($this->root);
 
     if ($missing !== []) {
       return [
@@ -63,7 +62,7 @@ class RequirementsHooks {
           '%drush' => 'drush ' . $command,
           '%dr' => 'vendor/bin/dr ' . $command,
           '%dir' => '/' . NexusLibrary::DIRECTORY,
-          ':url' => 'https://github.com/drevops/nexus/releases',
+          ':url' => NexusLibrary::RELEASES_URL,
         ]),
         'severity' => RequirementSeverity::Warning,
       ];
@@ -86,7 +85,7 @@ class RequirementsHooks {
           '%dr' => 'vendor/bin/dr ' . $command,
           '%minimum' => NexusLibrary::MINIMUM_VERSION,
           '%dir' => '/' . NexusLibrary::DIRECTORY,
-          ':url' => 'https://github.com/drevops/nexus/releases',
+          ':url' => NexusLibrary::RELEASES_URL,
         ]),
         'severity' => RequirementSeverity::Warning,
       ];

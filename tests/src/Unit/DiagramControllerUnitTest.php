@@ -16,6 +16,7 @@ use Drupal\Core\Theme\ActiveTheme;
 use Drupal\Core\Theme\ThemeManagerInterface;
 use Drupal\drexus\Controller\DiagramController;
 use Drupal\Tests\UnitTestCase;
+use org\bovigo\vfs\vfsStream;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -30,6 +31,11 @@ use Symfony\Component\HttpFoundation\Request;
 class DiagramControllerUnitTest extends UnitTestCase {
 
   /**
+   * A content model that the page can draw.
+   */
+  protected const MODEL = ['node.type.article' => ['name' => 'Article']];
+
+  /**
    * Tests the render array and the config that each source hands to Nexus.
    *
    * @param array<string, array<string, mixed>> $storage_data
@@ -41,26 +47,29 @@ class DiagramControllerUnitTest extends UnitTestCase {
   public function testDiagram(array $storage_data, array $expected_config): void {
     $this->setUpContainer();
 
-    $controller = new DiagramController($this->mockStorage($storage_data), $this->unusedSyncStorage(), $this->mockThemeManager('stark'));
+    $controller = new DiagramController($this->mockStorage($storage_data), $this->unusedSyncStorage(), $this->mockThemeManager('stark'), '/nonexistent');
+    $controller->setLoggerFactory($this->createMock(LoggerChannelFactoryInterface::class));
     $build = $controller->diagram(new Request());
-
-    $this->assertSame('html_tag', $build['diagram']['#type']);
-    $this->assertSame('div', $build['diagram']['#tag']);
-    $this->assertSame(['class' => ['drexus-diagram'], 'data-drexus-diagram' => TRUE], $build['diagram']['#attributes']);
-    $this->assertSame(['drexus/diagram'], $build['diagram']['#attached']['library']);
-    $this->assertSame(['config' => $expected_config, 'title' => 'My site'], $build['diagram']['#attached']['drupalSettings']['drexus']);
-    $this->assertSame(0, $build['#cache']['max-age']);
-
     $sync_build = $this->syncBuild(fn(): StorageInterface => $this->mockStorage($storage_data));
 
     if ($expected_config === []) {
+      $this->assertStringContainsString('The site has no content model config.', (string) $build['source']['#message_list']['error'][0]);
+      $this->assertArrayNotHasKey('diagram', $build);
+      $this->assertSame(['library' => ['drexus/page']], $build['#attached']);
       $this->assertSyncError('is missing, cannot be read or has no content model config', $sync_build);
 
       return;
     }
 
+    $this->assertSame('html_tag', $build['diagram']['#type']);
+    $this->assertSame('div', $build['diagram']['#tag']);
+    $this->assertSame(['class' => ['drexus-diagram'], 'data-drexus-diagram' => TRUE], $build['diagram']['#attributes']);
+    $this->assertSame(['drexus/diagram'], $build['diagram']['#attached']['library']);
+    $this->assertSame(['config' => $expected_config, 'title' => 'My site', 'installCommand' => 'drexus:install-library'], $build['diagram']['#attached']['drupalSettings']['drexus']);
+    $this->assertSame(0, $build['#cache']['max-age']);
+
     $this->assertStringContainsString('not the live content model', (string) $sync_build['source']['#message_list']['warning'][0]);
-    $this->assertSame(['config' => $expected_config, 'title' => 'Sync: My site'], $sync_build['diagram']['#attached']['drupalSettings']['drexus']);
+    $this->assertSame(['config' => $expected_config, 'title' => 'Sync: My site', 'installCommand' => 'drexus:install-library'], $sync_build['diagram']['#attached']['drupalSettings']['drexus']);
   }
 
   /**
@@ -77,7 +86,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
 
     $active = $this->mockStorage(['node.type.article' => ['name' => 'Active']]);
     $sync_storage = $sync ? fn(): StorageInterface => $this->mockStorage(['node.type.article' => ['name' => 'Sync']]) : $this->unusedSyncStorage();
-    $build = (new DiagramController($active, $sync_storage, $this->mockThemeManager('stark')))->diagram(new Request($query));
+    $build = (new DiagramController($active, $sync_storage, $this->mockThemeManager('stark'), '/nonexistent'))->diagram(new Request($query));
 
     $this->assertSame($sync ? 'Sync' : 'Active', $build['diagram']['#attached']['drupalSettings']['drexus']['config']['node.type.article']['name']);
     $this->assertSame($sync, isset($build['source']['#message_list']));
@@ -144,6 +153,61 @@ class DiagramControllerUnitTest extends UnitTestCase {
   }
 
   /**
+   * Tests that a broken active object gives a message and no diagram.
+   *
+   * @param array<string, mixed>|false|null $data
+   *   What the storage reads for the object, or NULL when it leaves it out.
+   * @param string $error
+   *   The expected error in the log.
+   */
+  #[DataProvider('dataProviderBrokenActiveObject')]
+  public function testBrokenActiveObject(array|false|null $data, string $error): void {
+    $this->setUpContainer();
+
+    $storage = $this->createMock(StorageInterface::class);
+    $storage->method('listAll')->willReturnCallback(fn(string $prefix): array => $prefix === 'node.type.' ? ['node.type.article', 'node.type.page'] : []);
+    $storage->method('readMultiple')->willReturn(['node.type.article' => ['name' => 'Article']] + ($data === NULL ? [] : ['node.type.page' => $data]));
+
+    $controller = new DiagramController($storage, $this->unusedSyncStorage(), $this->mockThemeManager('stark'), '/nonexistent');
+    $controller->setLoggerFactory($this->mockLogger('node.type.page', $error, 'active config'));
+    $build = $controller->diagram(new Request());
+
+    $message = (string) $build['source']['#message_list']['error'][0];
+    $this->assertStringContainsString('node.type.page', $message);
+    $this->assertStringNotContainsString($error, $message);
+    $this->assertArrayNotHasKey('diagram', $build);
+    $this->assertSame(['library' => ['drexus/page']], $build['#attached']);
+  }
+
+  /**
+   * Provides data for testing a broken object in the active config.
+   */
+  public static function dataProviderBrokenActiveObject(): array {
+    $corrupt = 'The config object is missing, empty or corrupt.';
+
+    return [
+      'left out of the list' => [NULL, $corrupt],
+      'corrupt row' => [FALSE, $corrupt],
+      'empty object' => [[], $corrupt],
+      'invalid UTF-8' => [['name' => 'Caf' . "\xC3"], 'Malformed UTF-8 characters, possibly incorrectly encoded'],
+      'not a number' => [['name' => NAN], 'Inf and NaN cannot be JSON encoded'],
+    ];
+  }
+
+  /**
+   * Tests that the diagram gets the command that replaces an existing library.
+   */
+  public function testInstallCommandWithExistingLibrary(): void {
+    $this->setUpContainer();
+    $root = vfsStream::setup('root', NULL, ['libraries' => ['nexus' => []]]);
+
+    $controller = new DiagramController($this->mockStorage(self::MODEL), $this->unusedSyncStorage(), $this->mockThemeManager('stark'), $root->url());
+    $settings = $controller->diagram(new Request())['diagram']['#attached']['drupalSettings']['drexus'];
+
+    $this->assertSame('drexus:install-library --replace', $settings['installCommand']);
+  }
+
+  /**
    * Tests that a sync storage that can't be built gives a message.
    */
   public function testUndefinedSyncDirectory(): void {
@@ -196,25 +260,27 @@ class DiagramControllerUnitTest extends UnitTestCase {
 
     $this->setUpContainer();
 
-    $controller = new DiagramController($active, $sync_storage, $this->mockThemeManager('stark'));
+    $controller = new DiagramController($active, $sync_storage, $this->mockThemeManager('stark'), '/nonexistent');
     $controller->setLoggerFactory($logger_factory ?? $this->createMock(LoggerChannelFactoryInterface::class));
 
     return $controller->diagram(new Request(['source' => 'sync']));
   }
 
   /**
-   * Returns a logger factory that expects 1 warning about the sync directory.
+   * Returns a logger factory that expects 1 warning about a config object.
    *
    * @param string $name
    *   The expected config name.
    * @param string $error
    *   The expected error.
+   * @param string $source
+   *   The config source that the warning names.
    */
-  protected function mockLogger(string $name, string $error): LoggerChannelFactoryInterface {
+  protected function mockLogger(string $name, string $error, string $source = 'config sync directory'): LoggerChannelFactoryInterface {
     $logger = $this->createMock(LoggerChannelInterface::class);
-    $logger->expects($this->once())->method('log')->willReturnCallback(function (string $level, string $message, array $context) use ($name, $error): void {
+    $logger->expects($this->once())->method('log')->willReturnCallback(function (string $level, string $message, array $context) use ($name, $error, $source): void {
       $this->assertSame(LogLevel::WARNING, $level);
-      $this->assertStringContainsString('config sync directory', $message);
+      $this->assertStringContainsString($source, $message);
       $this->assertStringContainsString('(line %line of %file)', $message);
       $this->assertSame($name, $context['@name']);
       $this->assertSame($error, (string) $context['@message']);
@@ -267,7 +333,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
   public function testDarkModeClasses(string $theme, array $base_themes, ?array $expected): void {
     $this->setUpContainer();
 
-    $controller = new DiagramController($this->mockStorage([]), $this->unusedSyncStorage(), $this->mockThemeManager($theme, $base_themes));
+    $controller = new DiagramController($this->mockStorage(self::MODEL), $this->unusedSyncStorage(), $this->mockThemeManager($theme, $base_themes), '/nonexistent');
     $settings = $controller->diagram(new Request())['diagram']['#attached']['drupalSettings']['drexus'];
 
     $this->assertSame($expected !== NULL, array_key_exists('darkModeClasses', $settings));
@@ -329,7 +395,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
 
     $settings = $this->alteredSettings(['nodes' => [['id' => 'valid'], ['id' => 'broken', 'label' => $label]]], $logger_factory);
 
-    $this->assertSame(['config' => [], 'title' => 'My site'], $settings);
+    $this->assertSame(['config' => self::MODEL, 'title' => 'My site', 'installCommand' => 'drexus:install-library'], $settings);
   }
 
   /**
@@ -373,7 +439,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
 
     $this->setUpContainer($module_handler);
 
-    $controller = new DiagramController($this->mockStorage([]), $this->unusedSyncStorage(), $this->mockThemeManager('stark'));
+    $controller = new DiagramController($this->mockStorage(self::MODEL), $this->unusedSyncStorage(), $this->mockThemeManager('stark'), '/nonexistent');
     $controller->setLoggerFactory($logger_factory);
 
     return $controller->diagram(new Request())['diagram']['#attached']['drupalSettings']['drexus'];
@@ -509,17 +575,19 @@ class DiagramControllerUnitTest extends UnitTestCase {
           'field.field.node.article.field_tags' => $field,
         ],
       ],
+      'field storages only' => [['field.storage.comment.comment_body' => ['type' => 'text_long']], []],
+      'fields and storages only' => [['field.storage.node.field_tags' => $storage, 'field.field.node.article.field_tags' => $field], []],
       'missing nested keys stay absent' => [
-        ['field.field.node.article.field_body' => ['label' => 'Body', 'settings' => []]],
-        ['field.field.node.article.field_body' => ['label' => 'Body']],
+        ['node.type.article' => $article, 'field.field.node.article.field_body' => ['label' => 'Body', 'settings' => []]],
+        ['node.type.article' => $article, 'field.field.node.article.field_body' => ['label' => 'Body']],
       ],
       'settings that are not an array' => [
-        ['field.storage.node.field_body' => ['type' => 'string', 'settings' => 'broken']],
-        ['field.storage.node.field_body' => ['type' => 'string']],
+        ['node.type.article' => $article, 'field.storage.node.field_body' => ['type' => 'string', 'settings' => 'broken']],
+        ['node.type.article' => $article, 'field.storage.node.field_body' => ['type' => 'string']],
       ],
       'empty values are kept' => [
-        ['field.field.node.article.field_body' => ['default_value' => [], 'description' => '', 'required' => FALSE, 'translatable' => NULL]],
-        ['field.field.node.article.field_body' => ['description' => '', 'required' => FALSE, 'translatable' => NULL, 'default_value' => []]],
+        ['node.type.article' => $article, 'field.field.node.article.field_body' => ['default_value' => [], 'description' => '', 'required' => FALSE, 'translatable' => NULL]],
+        ['node.type.article' => $article, 'field.field.node.article.field_body' => ['description' => '', 'required' => FALSE, 'translatable' => NULL, 'default_value' => []]],
       ],
     ];
   }

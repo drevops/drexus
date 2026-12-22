@@ -41,6 +41,7 @@ class DiagramFunctionalTest extends BrowserTestBase {
       $this->drupalLogin($account);
     }
 
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
     $this->container->get('config.storage.sync')->write('node.type.event', ['name' => 'Event']);
 
     $this->drupalGet('admin/reports/nexus', ['query' => ['source' => 'sync']]);

@@ -12,6 +12,7 @@ CLAUDE.md          export-ignore
 renovate.json      export-ignore
 scripts            export-ignore
 tests              export-ignore
+js/*.test.js       export-ignore
 
 # Files that a new project doesn't have, such as a tool configuration that
 # the project ejects from the tooling. Each entry keeps the file out of the

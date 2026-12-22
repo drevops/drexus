@@ -14,6 +14,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Theme\ThemeManagerInterface;
 use Drupal\Core\Url;
 use Drupal\Core\Utility\Error;
+use Drupal\drexus\NexusLibrary;
 use Psr\Log\LogLevel;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -98,11 +99,14 @@ class DiagramController extends ControllerBase {
    *   directory is not defined or its extension list is malformed.
    * @param \Drupal\Core\Theme\ThemeManagerInterface $themeManager
    *   The theme manager.
+   * @param string $root
+   *   The Drupal root.
    */
   public function __construct(
     protected StorageInterface $activeStorage,
     protected \Closure $syncStorage,
     protected ThemeManagerInterface $themeManager,
+    protected string $root,
   ) {}
 
   /**
@@ -113,6 +117,7 @@ class DiagramController extends ControllerBase {
       $container->get('config.storage'),
       static fn(): StorageInterface => $container->get('config.storage.sync'),
       $container->get('theme.manager'),
+      (string) $container->getParameter('app.root'),
     );
   }
 
@@ -140,20 +145,7 @@ class DiagramController extends ControllerBase {
       ],
     ];
 
-    $title = (string) $this->config('system.site')->get('name');
-
-    if (!$sync) {
-      $build['source'] = [
-        '#type' => 'html_tag',
-        '#tag' => 'p',
-        '#value' => $this->t('This is the active config: the content model that the site uses now.'),
-      ];
-      $build['diagram'] = $this->diagramElement($this->modelConfig(), $title);
-
-      return $build;
-    }
-
-    $config = $this->syncConfig();
+    $config = $sync ? $this->syncConfig() : $this->activeConfig();
 
     if ($config instanceof TranslatableMarkup) {
       $build['source'] = $this->message('error', $config);
@@ -161,11 +153,24 @@ class DiagramController extends ControllerBase {
       return $build;
     }
 
-    $build['source'] = $this->message('warning', $this->t('This is the config in the sync directory, not the live content model. The site uses it only after a config import.'));
-    // An exported diagram carries its title, but not the message on the page. A
-    // placeholder of t() would escape the site name, and Nexus shows the title
-    // as plain text.
-    $build['diagram'] = $this->diagramElement($config, sprintf('%s: %s', $this->t('Sync'), $title));
+    $title = (string) $this->config('system.site')->get('name');
+
+    if ($sync) {
+      $build['source'] = $this->message('warning', $this->t('This is the config in the sync directory, not the live content model. The site uses it only after a config import.'));
+      // An exported diagram carries its title, but not the message on the page.
+      // A placeholder of t() would escape the site name, and Nexus shows the
+      // title as plain text.
+      $title = sprintf('%s: %s', $this->t('Sync'), $title);
+    }
+    else {
+      $build['source'] = [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('This is the active config: the content model that the site uses now.'),
+      ];
+    }
+
+    $build['diagram'] = $this->diagramElement($config, $title);
 
     return $build;
   }
@@ -239,7 +244,7 @@ class DiagramController extends ControllerBase {
    *   The render array.
    */
   protected function diagramElement(array $config, string $title): array {
-    $settings = ['config' => $config, 'title' => $title];
+    $settings = ['config' => $config, 'title' => $title, 'installCommand' => NexusLibrary::installCommand($this->root)];
 
     $annotations = $this->annotations();
 
@@ -366,22 +371,31 @@ class DiagramController extends ControllerBase {
   /**
    * Returns the active content model config, keyed by config name.
    *
-   * @return array<string, array<string, mixed>>
-   *   The keys that Nexus reads from each config object, keyed by config name.
+   * @return array<string, array<string, mixed>>|\Drupal\Core\StringTranslation\TranslatableMarkup
+   *   The keys that Nexus reads from each config object, keyed by config name,
+   *   or the message that explains why there is no complete model to draw.
    */
-  protected function modelConfig(): array {
+  protected function activeConfig(): array|TranslatableMarkup {
+    $keys_by_name = $this->keysByName($this->activeStorage);
+    $data_by_name = $keys_by_name === [] ? [] : $this->activeStorage->readMultiple(array_keys($keys_by_name));
     $config = [];
+    $name = NULL;
 
-    foreach (self::KEYS as $prefix => $keys) {
-      $names = $this->activeStorage->listAll($prefix);
-
-      if ($names === []) {
-        continue;
+    try {
+      // A cached storage leaves a corrupt object out of what it returns.
+      foreach ($keys_by_name as $name => $keys) {
+        $config[$name] = $this->pickReadable($name, $data_by_name[$name] ?? FALSE, $keys, 'The config object is missing, empty or corrupt.');
       }
+    }
+    catch (StorageException $exception) {
+      $message = 'The content model diagram could not read @name from the active config. ' . Error::DEFAULT_ERROR_MESSAGE;
+      Error::logException($this->getLogger('drexus'), $exception, $message, ['@name' => $name], LogLevel::WARNING);
 
-      foreach ($this->activeStorage->readMultiple($names) as $name => $data) {
-        $config[$name] = $this->pick($data, $keys);
-      }
+      return $this->t('The config object @name in the active config is empty or could not be read, so there is no complete content model to draw. The site log has the details.', ['@name' => $name]);
+    }
+
+    if (!$this->holdsBundle($config)) {
+      return $this->t('The site has no content model config.');
     }
 
     return $config;
@@ -400,26 +414,11 @@ class DiagramController extends ControllerBase {
 
     try {
       $storage = ($this->syncStorage)();
-      $keys_by_name = [];
-
-      foreach (self::KEYS as $prefix => $keys) {
-        $keys_by_name += array_fill_keys($storage->listAll($prefix), $keys);
-      }
+      $keys_by_name = $this->keysByName($storage);
 
       // Read 1 object at a time, so the message can name the broken file.
       foreach ($keys_by_name as $name => $keys) {
-        $data = $storage->read($name);
-
-        if (!$data) {
-          throw new StorageException('The file is missing, empty or does not hold a YAML mapping.');
-        }
-
-        $config[$name] = $this->pick($data, $keys);
-        $error = $this->jsonError(['config' => [$name => $config[$name]]]);
-
-        if ($error !== NULL) {
-          throw new StorageException($error);
-        }
+        $config[$name] = $this->pickReadable($name, $storage->read($name), $keys, 'The file is missing, empty or does not hold a YAML mapping.');
       }
     }
     catch (ConfigDirectoryNotDefinedException) {
@@ -437,11 +436,78 @@ class DiagramController extends ControllerBase {
       return $this->t('The file @file in the config sync directory is empty or could not be read, so there is no complete content model to draw. The site log has the details.', ['@file' => $name . '.yml']);
     }
 
-    if ($config === []) {
+    if (!$this->holdsBundle($config)) {
       return $this->t('The config sync directory is missing, cannot be read or has no content model config.');
     }
 
     return $config;
+  }
+
+  /**
+   * Checks whether config holds a bundle, which Nexus needs to draw a model.
+   *
+   * @param array<string, array<string, mixed>> $config
+   *   The content model config, keyed by config name.
+   */
+  protected function holdsBundle(array $config): bool {
+    foreach (array_keys($config) as $name) {
+      foreach (self::KEYS as $prefix => $keys) {
+        if ($keys === self::BUNDLE_KEYS && str_starts_with($name, $prefix)) {
+          return TRUE;
+        }
+      }
+    }
+
+    return FALSE;
+  }
+
+  /**
+   * Returns the keys to read from each content model object in a storage.
+   *
+   * @return array<string, string[]>
+   *   The keys, keyed by config name.
+   */
+  protected function keysByName(StorageInterface $storage): array {
+    $keys_by_name = [];
+
+    foreach (self::KEYS as $prefix => $keys) {
+      $keys_by_name += array_fill_keys($storage->listAll($prefix), $keys);
+    }
+
+    return $keys_by_name;
+  }
+
+  /**
+   * Returns the given keys of a config object that the page can hold.
+   *
+   * @param string $name
+   *   The config name.
+   * @param mixed $data
+   *   What the storage read for the object.
+   * @param string[] $keys
+   *   The keys to keep.
+   * @param string $problem
+   *   The error for an object with no data.
+   *
+   * @return array<string, mixed>
+   *   The kept keys and their values.
+   *
+   * @throws \Drupal\Core\Config\StorageException
+   *   When the object has no data, or JSON can't hold the kept values.
+   */
+  protected function pickReadable(string $name, mixed $data, array $keys, string $problem): array {
+    if (!is_array($data) || $data === []) {
+      throw new StorageException($problem);
+    }
+
+    $picked = $this->pick($data, $keys);
+    $error = $this->jsonError(['config' => [$name => $picked]]);
+
+    if ($error !== NULL) {
+      throw new StorageException($error);
+    }
+
+    return $picked;
   }
 
   /**
