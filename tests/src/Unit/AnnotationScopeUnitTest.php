@@ -59,8 +59,13 @@ class AnnotationScopeUnitTest extends UnitTestCase {
       'cycle' => [['nodes' => [$far, $api], 'edges' => [$far_api, ['from' => 'api', 'to' => 'far'], ['from' => 'far', 'to' => 'far']]], []],
       'computed fields' => [['computed_fields' => ['node.article' => [['name' => 'x']], 'node.page' => [['name' => 'y']]]], ['computed_fields' => ['node.article' => [['name' => 'x']]]]],
       'numeric ids' => [['nodes' => [['id' => 1, 'attach' => 'node.page'], ['id' => 2]], 'edges' => [['from' => 1, 'to' => 2]]], []],
-      'malformed items stay' => [['nodes' => ['broken', ['label' => 'No id'], ['id' => ['x']]], 'edges' => [NULL, ['from' => 'api']]], ['nodes' => ['broken', ['label' => 'No id'], ['id' => ['x']]], 'edges' => [NULL, ['from' => 'api']]]],
-      'malformed field id' => [['nodes' => [['id' => 'a', 'attach' => 'field:']]], []],
+      'edge between bundles' => [
+        ['edges' => [['from' => 'node.page', 'to' => 'node.event'], ['from' => 'node.page', 'to' => 'field:node.article:title']]],
+        ['edges' => [['from' => 'node.page', 'to' => 'field:node.article:title']]],
+      ],
+      'unknown id' => [['nodes' => [['id' => 'note', 'attach' => 'missing']]], ['nodes' => [['id' => 'note', 'attach' => 'missing']]]],
+      'malformed nodes stay' => [['nodes' => ['broken', ['label' => 'No id'], ['id' => ['x']]], 'edges' => [NULL, ['from' => 'api']]], ['nodes' => ['broken', ['label' => 'No id'], ['id' => ['x']]]]],
+      'malformed field id' => [['nodes' => [['id' => 'a', 'attach' => 'field:']]], ['nodes' => [['id' => 'a', 'attach' => 'field:']]]],
     ];
   }
 

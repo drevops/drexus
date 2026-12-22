@@ -32,8 +32,9 @@ declare(strict_types=1);
  * every annotation. Nodes that connect to each other, through 'attach' or
  * edges, form a group. Drexus leaves out a group, with its edges, when it
  * connects to bundles or their fields, but to none within the depth. A group
- * that connects to no bundle stays. Computed fields stay only on the bundles
- * within the depth.
+ * that connects to no bundle stays. An edge between 2 bundles stays when 1 of
+ * them is within the depth. Computed fields stay only on the bundles within the
+ * depth.
  *
  * Nexus shows labels and methods as plain text, so markup in them appears as
  * written. The 'note' of a 'note' node is drawn as Markdown, with any HTML in

@@ -168,7 +168,13 @@ class DiagramController extends ControllerBase {
       return $build;
     }
 
-    $bundle_config = $config[ContentModelReader::BUNDLE_PREFIXES[$entity_type] . $bundle] ?? [];
+    $bundle_config = $config[ContentModelReader::BUNDLE_PREFIXES[$entity_type] . $bundle] ?? NULL;
+
+    // The source can change between the check and the read.
+    if ($bundle_config === NULL) {
+      throw new NotFoundHttpException();
+    }
+
     $label = $bundle_config['name'] ?? $bundle_config['label'] ?? $bundle;
     $label = is_scalar($label) ? (string) $label : $bundle;
 

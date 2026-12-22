@@ -402,6 +402,28 @@ class DiagramControllerUnitTest extends UnitTestCase {
   }
 
   /**
+   * Tests a bundle that is deleted while the page reads the config.
+   */
+  public function testBundleDeletedDuringRead(): void {
+    $this->setUpContainer();
+
+    $calls = 0;
+    $storage = $this->createMock(StorageInterface::class);
+    $storage->method('listAll')->willReturnCallback(function (string $prefix) use (&$calls): array {
+      if ($prefix !== 'node.type.') {
+        return [];
+      }
+
+      // The check and the link to the source list the bundle before the read.
+      return $calls++ < 2 ? ['node.type.article', 'node.type.page'] : ['node.type.page'];
+    });
+    $storage->method('readMultiple')->willReturn(['node.type.page' => ['name' => 'Page']]);
+
+    $this->expectException(NotFoundHttpException::class);
+    $this->controller($storage, fn(): StorageInterface => $this->mockStorage([]))->bundleDiagram(new Request(), 'node', 'article');
+  }
+
+  /**
    * Provides data for testing requests that are not found.
    */
   public static function dataProviderBundleNotFound(): array {

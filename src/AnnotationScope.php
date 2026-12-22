@@ -14,7 +14,8 @@ class AnnotationScope {
    *
    * Annotation nodes that connect to each other form a group. A group that
    * connects to bundles, but to none of the given ones, is left out with its
-   * edges. A group that connects to no bundle stays.
+   * edges. A group that connects to no bundle stays. An edge stays when it
+   * connects to a node that stays or to a given bundle.
    *
    * @param array<string, array<int|string, mixed>> $annotations
    *   The 'nodes', 'edges' and 'computed_fields' of the annotations.
@@ -27,12 +28,16 @@ class AnnotationScope {
   public static function reduce(array $annotations, array $ids): array {
     $nodes = $annotations['nodes'] ?? [];
     $edges = $annotations['edges'] ?? [];
-    $dropped = self::unrelated($nodes, $edges, array_fill_keys($ids, TRUE));
+    $bundles = array_fill_keys($ids, TRUE);
+    $dropped = self::unrelated($nodes, $edges, $bundles);
+    $nodes = array_values(array_filter($nodes, static fn(mixed $node): bool => !isset($dropped[self::text($node, 'id')])));
+    $kept = array_fill_keys(array_map(static fn(mixed $node): string => self::text($node, 'id'), $nodes), TRUE);
+    $concerns = static fn(string $id): bool => $id !== '' && (isset($kept[$id]) || isset($bundles[self::bundleId($id)]));
 
     return array_filter([
-      'nodes' => array_values(array_filter($nodes, static fn(mixed $node): bool => !isset($dropped[self::text($node, 'id')]))),
-      'edges' => array_values(array_filter($edges, static fn(mixed $edge): bool => !isset($dropped[self::text($edge, 'from')]) && !isset($dropped[self::text($edge, 'to')]))),
-      'computed_fields' => array_intersect_key($annotations['computed_fields'] ?? [], array_flip($ids)),
+      'nodes' => $nodes,
+      'edges' => array_values(array_filter($edges, static fn(mixed $edge): bool => $concerns(self::text($edge, 'from')) || $concerns(self::text($edge, 'to')))),
+      'computed_fields' => array_intersect_key($annotations['computed_fields'] ?? [], $bundles),
     ]);
   }
 
@@ -101,7 +106,8 @@ class AnnotationScope {
           elseif (isset($bundles[self::bundleId($id)])) {
             $related = TRUE;
           }
-          else {
+          // The id of a bundle has a dot. Any other id is of no known node.
+          elseif (str_contains(self::bundleId($id), '.')) {
             $elsewhere = TRUE;
           }
         }
