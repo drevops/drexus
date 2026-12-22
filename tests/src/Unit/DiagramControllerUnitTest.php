@@ -7,6 +7,7 @@ namespace Drupal\Tests\drexus\Unit;
 use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Extension\Extension;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Theme\ActiveTheme;
 use Drupal\Core\Theme\ThemeManagerInterface;
 use Drupal\drexus\Controller\DiagramController;
@@ -40,9 +41,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
       return array_intersect_key($storage_data, array_flip($names));
     });
 
-    $container = new ContainerBuilder();
-    $container->set('config.factory', $this->getConfigFactoryStub(['system.site' => ['name' => 'My site']]));
-    \Drupal::setContainer($container);
+    $this->setUpContainer();
 
     $build = (new DiagramController($storage, $this->mockThemeManager('stark')))->diagram();
 
@@ -69,9 +68,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
     $storage = $this->createMock(StorageInterface::class);
     $storage->method('listAll')->willReturn([]);
 
-    $container = new ContainerBuilder();
-    $container->set('config.factory', $this->getConfigFactoryStub(['system.site' => ['name' => 'My site']]));
-    \Drupal::setContainer($container);
+    $this->setUpContainer();
 
     $build = (new DiagramController($storage, $this->mockThemeManager($theme, $base_themes)))->diagram();
     $settings = $build['#attached']['drupalSettings']['drexus'];
@@ -96,6 +93,76 @@ class DiagramControllerUnitTest extends UnitTestCase {
       'unsupported theme' => ['stark', [], NULL],
       'unsupported theme with an unsupported base' => ['my_theme', ['stable9'], NULL],
     ];
+  }
+
+  /**
+   * Tests the annotations sent for what the alter hook leaves in the array.
+   *
+   * @param mixed $altered
+   *   The annotations after the alter hook.
+   * @param array<string, mixed>|null $expected
+   *   The expected annotations, or NULL when the setting is absent.
+   */
+  #[DataProvider('dataProviderAnnotations')]
+  public function testAnnotations(mixed $altered, ?array $expected): void {
+    $storage = $this->createMock(StorageInterface::class);
+    $storage->method('listAll')->willReturn([]);
+
+    $module_handler = $this->createMock(ModuleHandlerInterface::class);
+    $module_handler->expects($this->once())->method('alter')->willReturnCallback(function (string $type, mixed &$data) use ($altered): void {
+      $this->assertSame('drexus_annotations', $type);
+      $this->assertSame(['nodes' => [], 'edges' => [], 'computed_fields' => []], $data);
+      $data = $altered;
+    });
+
+    $this->setUpContainer($module_handler);
+
+    $build = (new DiagramController($storage, $this->mockThemeManager('stark')))->diagram();
+    $settings = $build['#attached']['drupalSettings']['drexus'];
+
+    $this->assertSame($expected !== NULL, array_key_exists('annotations', $settings));
+    $this->assertSame($expected, $settings['annotations'] ?? NULL);
+  }
+
+  /**
+   * Provides data for testing the annotations.
+   */
+  public static function dataProviderAnnotations(): array {
+    $api = ['id' => 'api', 'kind' => 'api'];
+    $event = ['id' => 'event', 'kind' => 'event'];
+    $edge = ['from' => 'event', 'to' => 'api'];
+    $field = ['name' => 'duration'];
+
+    return [
+      'unchanged' => [['nodes' => [], 'edges' => [], 'computed_fields' => []], NULL],
+      'emptied' => [[], NULL],
+      'every key' => [
+        ['nodes' => [$api], 'edges' => [$edge], 'computed_fields' => ['node.article' => [$field]]],
+        ['nodes' => [$api], 'edges' => [$edge], 'computed_fields' => ['node.article' => [$field]]],
+      ],
+      'empty keys are left out' => [['nodes' => [$api], 'edges' => [], 'computed_fields' => ['node.article' => []]], ['nodes' => [$api]]],
+      'title and unknown keys are left out' => [['title' => 'Overlay', 'other' => ['a'], 'nodes' => [$api]], ['nodes' => [$api]]],
+      'only a title' => [['title' => 'Overlay'], NULL],
+      'lists with gaps and string keys' => [
+        ['nodes' => [1 => $api, 'event' => $event], 'edges' => [3 => $edge], 'computed_fields' => ['node.article' => [2 => $field]]],
+        ['nodes' => [$api, $event], 'edges' => [$edge], 'computed_fields' => ['node.article' => [$field]]],
+      ],
+      'values that are not lists' => [['nodes' => 'broken', 'edges' => NULL, 'computed_fields' => 'broken'], NULL],
+      'computed fields that are not a list' => [['computed_fields' => ['node.article' => 'broken', 'node.page' => [$field]]], ['computed_fields' => ['node.page' => [$field]]]],
+    ];
+  }
+
+  /**
+   * Sets a container with the services that the base controller looks up.
+   *
+   * @param \Drupal\Core\Extension\ModuleHandlerInterface|null $module_handler
+   *   The module handler, or NULL for one with no hook implementations.
+   */
+  protected function setUpContainer(?ModuleHandlerInterface $module_handler = NULL): void {
+    $container = new ContainerBuilder();
+    $container->set('config.factory', $this->getConfigFactoryStub(['system.site' => ['name' => 'My site']]));
+    $container->set('module_handler', $module_handler ?? $this->createMock(ModuleHandlerInterface::class));
+    \Drupal::setContainer($container);
   }
 
   /**

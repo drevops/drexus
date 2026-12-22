@@ -38,6 +38,7 @@ Bring Nexus content model diagrams into your Drupal site
 - **Live content model** - Shows the bundles and fields the site has at the moment you open the page, with nothing to export first.
 - **Every bundle type** - Covers content types, vocabularies, media types, paragraph types and block types, with their fields.
 - **Reference map** - Draws each entity reference field as a line between bundles, so you can follow how content links together.
+- **Annotations from modules** - Draws the events, APIs, callbacks and computed fields that your modules add through a hook.
 - **Restricted access** - Shows the diagram only to roles that you grant its permission, because it reveals the site's structure.
 - **Drawn in the browser** - Keeps the configuration on the page, with no request to an outside service.
 
@@ -106,6 +107,23 @@ Sub-themes of Default Admin and Gin work the same way. On a supported theme, the
 
 On any other theme, Nexus uses the theme saved in your browser or your system theme. Drupal shows your admin theme only if your role has the **View the administration theme** permission.
 
+## Annotations
+
+Configuration leaves out parts of a site such as domain events, external APIs, integration callbacks and computed fields. A module can add them to the diagram with `hook_drexus_annotations_alter()`. This example draws an external API with a line from the `article` content type:
+
+```php
+function mymodule_drexus_annotations_alter(array &$annotations): void {
+  $annotations['nodes'][] = [
+    'id' => 'mymodule_newsletter_api',
+    'kind' => 'api',
+    'label' => 'Newsletter API',
+    'attach' => 'node.article',
+  ];
+}
+```
+
+The array takes the `nodes`, `edges` and `computed_fields` of a [Nexus annotation overlay](https://github.com/drevops/nexus/blob/main/docs/annotations.md). Drexus ignores the overlay's `title`, because the diagram's title is always the site name. [drexus.api.php](drexus.api.php) lists every key, with an example of each kind of annotation.
+
 ## Additional requirements
 
 - [Nexus](https://github.com/drevops/nexus) - The JavaScript library that draws the diagram, installed in `libraries/nexus`.
@@ -137,7 +155,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 
 ## Security
 
-The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. Dependencies, UUIDs and third-party settings stay on the server. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes.
+The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. Dependencies, UUIDs and third-party settings stay on the server. The annotations that modules add reach the page too, so keep secrets such as API keys out of them. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes. It shows any HTML in an annotation as text.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 

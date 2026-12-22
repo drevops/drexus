@@ -38,6 +38,32 @@ class DiagramFunctionalJavascriptTest extends DrexusFunctionalJavascriptTestBase
   }
 
   /**
+   * Tests that Nexus draws the annotations of a module as text.
+   */
+  public function testAnnotations(): void {
+    $this->container->get('module_installer')->install(['drexus_test']);
+    $this->config('system.site')->set('name', 'Drexus test site')->save();
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model']));
+
+    $this->drupalGet('admin/reports/nexus');
+
+    // Nexus draws a Note in the DOM and the other annotations on a canvas.
+    $note = 'document.querySelector("[data-drexus-diagram]").shadowRoot?.querySelector("#note-bodies .note-body")';
+    $this->assertJsCondition($note . ' != null', 20000);
+
+    $session = $this->getSession();
+    $this->assertSame('daily', $session->evaluateScript($note . '.querySelector("strong").textContent'));
+    $this->assertStringContainsString('<img src="x"', $session->evaluateScript($note . '.textContent'));
+    $this->assertTrue($session->evaluateScript($note . '.querySelector("img") === null'));
+    $this->assertTrue($session->evaluateScript('window.drexusTestInjected === undefined'));
+
+    $title = 'document.querySelector("[data-drexus-diagram]").shadowRoot.querySelector("#diagram-title").value';
+    $this->assertSame('Drexus test site', $session->evaluateScript($title));
+    $this->createAutoScreenshot();
+  }
+
+  /**
    * Tests that the diagram follows the dark mode of the admin theme.
    *
    * @param string $setting

@@ -91,6 +91,30 @@ describe('Drupal.behaviors.drexus', () => {
     expect(window.Nexus.mount.mock.calls[0][1]).not.toHaveProperty('theme');
   });
 
+  it('passes the annotations of modules', () => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
+    const annotations = { nodes: [{ id: 'crm', kind: 'api', label: 'CRM' }] };
+    global.drupalSettings.drexus = { ...settings, annotations };
+
+    Drupal.behaviors.drexus.attach(document);
+
+    expect(window.Nexus.mount.mock.calls[0][1]).toEqual({
+      config: settings.config,
+      title: 'My site',
+      annotations,
+    });
+  });
+
+  it('leaves the annotations out when there are none', () => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
+
+    Drupal.behaviors.drexus.attach(document);
+
+    expect(window.Nexus.mount.mock.calls[0][1]).not.toHaveProperty(
+      'annotations',
+    );
+  });
+
   it('mounts Nexus once when the behavior attaches again', () => {
     window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
 

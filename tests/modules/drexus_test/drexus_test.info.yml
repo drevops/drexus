@@ -1,0 +1,7 @@
+name: Drexus test
+type: module
+description: Adds annotations to the content model diagram for tests.
+package: Testing
+core_version_requirement: ^11.4 || ^12
+dependencies:
+  - drexus:drexus
