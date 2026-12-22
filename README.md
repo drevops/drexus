@@ -92,6 +92,20 @@ Composer puts the library where your `composer.json` maps `type:drupal-library`.
 
 To install Nexus by hand, download `nexus-1.2.0.tar.gz` from [Nexus releases](https://github.com/drevops/nexus/releases) and extract it into `libraries/nexus` in your docroot.
 
+## Dark mode
+
+On a supported admin theme, the diagram matches the light or dark mode of the page. Drexus supports these admin themes:
+
+| Admin theme                               | Diagram                               |
+|-------------------------------------------|---------------------------------------|
+| Claro                                     | Light, because Claro has no dark mode |
+| Default Admin, the theme in Drupal core   | Follows the theme's dark mode setting |
+| [Gin](https://www.drupal.org/project/gin) | Follows the theme's dark mode setting |
+
+Sub-themes of Default Admin and Gin work the same way. On a supported theme, the page's mode replaces the theme that you picked in Nexus on an earlier visit. When the mode changes, reload the page to update the diagram.
+
+On any other theme, Nexus uses the theme saved in your browser or your system theme. Drupal shows your admin theme only if your role has the **View the administration theme** permission.
+
 ## Additional requirements
 
 - [Nexus](https://github.com/drevops/nexus) - The JavaScript library that draws the diagram, installed in `libraries/nexus`.

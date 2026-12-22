@@ -6,6 +6,9 @@ namespace Drupal\Tests\drexus\Unit;
 
 use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
+use Drupal\Core\Extension\Extension;
+use Drupal\Core\Theme\ActiveTheme;
+use Drupal\Core\Theme\ThemeManagerInterface;
 use Drupal\drexus\Controller\DiagramController;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -41,7 +44,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
     $container->set('config.factory', $this->getConfigFactoryStub(['system.site' => ['name' => 'My site']]));
     \Drupal::setContainer($container);
 
-    $build = (new DiagramController($storage))->diagram();
+    $build = (new DiagramController($storage, $this->mockThemeManager('stark')))->diagram();
 
     $this->assertSame('html_tag', $build['#type']);
     $this->assertSame('div', $build['#tag']);
@@ -49,6 +52,66 @@ class DiagramControllerUnitTest extends UnitTestCase {
     $this->assertSame(['drexus/diagram'], $build['#attached']['library']);
     $this->assertSame(['config' => $expected_config, 'title' => 'My site'], $build['#attached']['drupalSettings']['drexus']);
     $this->assertSame(0, $build['#cache']['max-age']);
+  }
+
+  /**
+   * Tests the dark mode classes sent for the theme that renders the page.
+   *
+   * @param string $theme
+   *   The machine name of the active theme.
+   * @param string[] $base_themes
+   *   The base themes of the active theme, from the nearest parent.
+   * @param string[]|null $expected
+   *   The expected classes, or NULL when the setting is absent.
+   */
+  #[DataProvider('dataProviderDarkModeClasses')]
+  public function testDarkModeClasses(string $theme, array $base_themes, ?array $expected): void {
+    $storage = $this->createMock(StorageInterface::class);
+    $storage->method('listAll')->willReturn([]);
+
+    $container = new ContainerBuilder();
+    $container->set('config.factory', $this->getConfigFactoryStub(['system.site' => ['name' => 'My site']]));
+    \Drupal::setContainer($container);
+
+    $build = (new DiagramController($storage, $this->mockThemeManager($theme, $base_themes)))->diagram();
+    $settings = $build['#attached']['drupalSettings']['drexus'];
+
+    $this->assertSame($expected !== NULL, array_key_exists('darkModeClasses', $settings));
+    $this->assertSame($expected, $settings['darkModeClasses'] ?? NULL);
+  }
+
+  /**
+   * Provides data for testing the dark mode classes.
+   */
+  public static function dataProviderDarkModeClasses(): array {
+    return [
+      'Claro' => ['claro', [], []],
+      'Default Admin' => ['default_admin', [], ['dark-mode', 'gin--dark-mode']],
+      'Gin on Claro' => ['gin', ['claro'], ['gin--dark-mode']],
+      'standalone Gin' => ['gin', [], ['gin--dark-mode']],
+      'sub-theme of Gin' => ['my_admin', ['gin', 'claro'], ['gin--dark-mode']],
+      'sub-theme of Default Admin' => ['my_admin', ['default_admin'], ['dark-mode', 'gin--dark-mode']],
+      'sub-theme of Claro' => ['my_admin', ['claro'], NULL],
+      'unsupported theme' => ['stark', [], NULL],
+      'unsupported theme with an unsupported base' => ['my_theme', ['stable9'], NULL],
+    ];
+  }
+
+  /**
+   * Returns a theme manager whose active theme has the given name and bases.
+   *
+   * @param string $name
+   *   The machine name of the active theme.
+   * @param string[] $base_themes
+   *   The base themes of the active theme, from the nearest parent.
+   */
+  protected function mockThemeManager(string $name, array $base_themes = []): ThemeManagerInterface {
+    $extensions = array_fill_keys($base_themes, $this->createMock(Extension::class));
+
+    $theme_manager = $this->createMock(ThemeManagerInterface::class);
+    $theme_manager->method('getActiveTheme')->willReturn(new ActiveTheme(['name' => $name, 'base_theme_extensions' => $extensions]));
+
+    return $theme_manager;
   }
 
   /**

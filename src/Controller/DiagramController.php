@@ -7,6 +7,7 @@ namespace Drupal\drexus\Controller;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Theme\ThemeManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -54,9 +55,24 @@ class DiagramController extends ControllerBase {
     ],
   ];
 
+  /**
+   * The supported admin themes, with their dark mode classes on the root.
+   *
+   * A theme with no class has no dark mode. A theme with a class also covers
+   * its sub-themes. Default Admin uses a different class in early Drupal 11.4
+   * releases.
+   */
+  protected const DARK_MODE_CLASSES = [
+    'claro' => [],
+    'default_admin' => ['dark-mode', 'gin--dark-mode'],
+    'gin' => ['gin--dark-mode'],
+  ];
+
   public function __construct(
     #[Autowire(service: 'config.storage')]
     protected StorageInterface $activeStorage,
+    #[Autowire(service: 'theme.manager')]
+    protected ThemeManagerInterface $themeManager,
   ) {}
 
   /**
@@ -66,6 +82,17 @@ class DiagramController extends ControllerBase {
    *   The render array.
    */
   public function diagram(): array {
+    $settings = [
+      'config' => $this->modelConfig(),
+      'title' => $this->config('system.site')->get('name'),
+    ];
+
+    $dark_mode_classes = $this->darkModeClasses();
+
+    if ($dark_mode_classes !== NULL) {
+      $settings['darkModeClasses'] = $dark_mode_classes;
+    }
+
     return [
       '#type' => 'html_tag',
       '#tag' => 'div',
@@ -75,12 +102,7 @@ class DiagramController extends ControllerBase {
       ],
       '#attached' => [
         'library' => ['drexus/diagram'],
-        'drupalSettings' => [
-          'drexus' => [
-            'config' => $this->modelConfig(),
-            'title' => $this->config('system.site')->get('name'),
-          ],
-        ],
+        'drupalSettings' => ['drexus' => $settings],
       ],
       // Adding a bundle or a field changes the config list, which no cache
       // tag covers.
@@ -88,6 +110,32 @@ class DiagramController extends ControllerBase {
         'max-age' => 0,
       ],
     ];
+  }
+
+  /**
+   * Returns the dark mode classes of the theme that renders the page.
+   *
+   * @return string[]|null
+   *   The classes, an empty array for a theme with no dark mode, or NULL for
+   *   a theme that is not supported.
+   */
+  protected function darkModeClasses(): ?array {
+    $theme = $this->themeManager->getActiveTheme();
+    $name = $theme->getName();
+
+    if (isset(self::DARK_MODE_CLASSES[$name])) {
+      return self::DARK_MODE_CLASSES[$name];
+    }
+
+    // Base themes are listed from the nearest parent to the root.
+    foreach (array_keys($theme->getBaseThemeExtensions()) as $base_name) {
+      // A sub-theme of a light-only theme can add its own dark styles.
+      if (!empty(self::DARK_MODE_CLASSES[$base_name])) {
+        return self::DARK_MODE_CLASSES[$base_name];
+      }
+    }
+
+    return NULL;
   }
 
   /**
