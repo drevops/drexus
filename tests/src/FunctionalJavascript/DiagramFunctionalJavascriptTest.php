@@ -54,6 +54,21 @@ class DiagramFunctionalJavascriptTest extends DrexusFunctionalJavascriptTestBase
   }
 
   /**
+   * Tests that Nexus draws the diagram of 1 bundle.
+   */
+  public function testBundleDiagram(): void {
+    $this->config('system.site')->set('name', 'Drexus test site')->save();
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model']));
+
+    $this->drupalGet('admin/reports/nexus/node/article');
+
+    $this->assertJsCondition('document.querySelector("[data-drexus-diagram]").shadowRoot?.querySelector("#diagram-title")?.value === "Article: Drexus test site"', 20000);
+    $this->assertSession()->linkExists('Show the full diagram');
+    $this->createAutoScreenshot();
+  }
+
+  /**
    * Tests that Nexus draws the annotations of a module as text.
    */
   public function testAnnotations(): void {

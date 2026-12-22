@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Tests the content model diagram against the config of a site.
@@ -278,6 +279,179 @@ class DiagramKernelTest extends KernelTestBase {
     $request = new Request($source === NULL ? [] : ['source' => $source]);
 
     return $this->container->get('class_resolver')->getInstanceFromDefinition(DiagramController::class)->diagram($request);
+  }
+
+  /**
+   * Tests that the page for 1 bundle holds only the config in reach.
+   */
+  public function testBundleDiagramConfig(): void {
+    $this->installEntitySchema('node');
+
+    foreach (['article', 'page', 'event', 'venue', 'orphan'] as $type) {
+      NodeType::create(['type' => $type, 'name' => ucfirst($type)])->save();
+    }
+
+    Vocabulary::create(['vid' => 'tags', 'name' => 'Tags'])->save();
+
+    // Article, page and event form a cycle, and venue is 1 more step away.
+    $this->createReference('article', 'field_page', 'node', ['page' => 'page']);
+    $this->createReference('page', 'field_event', 'node', ['event' => 'event']);
+    $this->createReference('event', 'field_article', 'node', ['article' => 'article']);
+    $this->createReference('event', 'field_venue', 'node', ['venue' => 'venue']);
+    $this->createReference('article', 'field_topic', 'taxonomy_term', NULL);
+
+    $this->assertSame([
+      'field.field.node.article.field_page',
+      'field.field.node.article.field_topic',
+      'field.field.node.event.field_article',
+      'field.field.node.event.field_venue',
+      'field.field.node.page.field_event',
+      'field.storage.node.field_article',
+      'field.storage.node.field_event',
+      'field.storage.node.field_page',
+      'field.storage.node.field_topic',
+      'field.storage.node.field_venue',
+      'node.type.article',
+      'node.type.event',
+      'node.type.page',
+    ], $this->bundleConfigNames('node', 'article'));
+
+    $deeper = $this->bundleConfigNames('node', 'article', ['depth' => '3']);
+    $this->assertContains('node.type.venue', $deeper);
+    $this->assertNotContains('node.type.orphan', $deeper);
+    $this->assertNotContains('taxonomy.vocabulary.tags', $deeper);
+
+    $this->assertSame(['node.type.orphan'], $this->bundleConfigNames('node', 'orphan', ['depth' => '3']));
+    $this->assertSame(['taxonomy.vocabulary.tags'], $this->bundleConfigNames('taxonomy_term', 'tags', ['depth' => '3']));
+  }
+
+  /**
+   * Tests a negated selection in the config that Paragraphs exports.
+   */
+  public function testBundleDiagramNegatedSelection(): void {
+    $sync = $this->container->get('config.storage.sync');
+    $sync->write('node.type.page', ['type' => 'page', 'name' => 'Page']);
+
+    foreach (['quote', 'text', 'video'] as $type) {
+      $sync->write('paragraphs.paragraphs_type.' . $type, ['id' => $type, 'label' => ucfirst($type)]);
+    }
+
+    $sync->write('field.storage.node.field_parts', ['entity_type' => 'node', 'field_name' => 'field_parts', 'type' => 'entity_reference_revisions', 'cardinality' => -1, 'settings' => ['target_type' => 'paragraph']]);
+    $sync->write('field.field.node.page.field_parts', [
+      'entity_type' => 'node',
+      'bundle' => 'page',
+      'field_name' => 'field_parts',
+      'field_type' => 'entity_reference_revisions',
+      'settings' => [
+        'handler' => 'default:paragraph',
+        'handler_settings' => [
+          'target_bundles' => ['quote' => 'quote'],
+          'negate' => 1,
+          'target_bundles_drag_drop' => ['quote' => ['weight' => 0, 'enabled' => TRUE], 'text' => ['weight' => 1, 'enabled' => FALSE]],
+        ],
+      ],
+    ]);
+
+    $from_text = $this->bundleBuild('paragraph', 'text', ['source' => 'sync'])['diagram']['#attached']['drupalSettings']['drexus'];
+    $this->assertEqualsCanonicalizing(['paragraphs.paragraphs_type.text', 'node.type.page', 'field.storage.node.field_parts', 'field.field.node.page.field_parts'], array_keys($from_text['config']));
+    // Nexus would take the paragraph types on the page for the whole list, so
+    // it gets the resolved one.
+    $this->assertSame(['target_bundles' => ['text' => 'text', 'video' => 'video'], 'negate' => FALSE], $from_text['config']['field.field.node.page.field_parts']['settings']['handler_settings']);
+
+    $this->assertSame(['paragraphs.paragraphs_type.quote'], $this->bundleConfigNames('paragraph', 'quote', ['source' => 'sync', 'depth' => '3']));
+    $this->assertContains('paragraphs.paragraphs_type.video', $this->bundleConfigNames('node', 'page', ['source' => 'sync']));
+  }
+
+  /**
+   * Tests that a bundle is looked up in the selected source.
+   */
+  public function testBundleDiagramNotFound(): void {
+    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
+    $this->container->get('config.storage.sync')->write('node.type.event', ['name' => 'Event']);
+
+    $this->assertSame(['node.type.article'], $this->bundleConfigNames('node', 'article'));
+    $this->assertSame(['node.type.event'], $this->bundleConfigNames('node', 'event', ['source' => 'sync']));
+
+    foreach ([['node', 'event', []], ['node', 'article', ['source' => 'sync']], ['node', '../event', []], ['user', 'user', []]] as [$entity_type, $bundle, $query]) {
+      try {
+        $this->bundleBuild($entity_type, $bundle, $query);
+        $this->fail(sprintf('The page for %s %s is not found.', $entity_type, $bundle));
+      }
+      catch (NotFoundHttpException) {
+        // The next bundle is checked too.
+      }
+    }
+  }
+
+  /**
+   * Tests the page for 1 bundle when another config object is broken.
+   */
+  public function testBundleDiagramOfBrokenConfig(): void {
+    $storage = $this->container->get('config.storage');
+    $storage->write('node.type.article', ['type' => 'article', 'name' => 'Article']);
+    $storage->write('node.type.page', ['type' => 'page', 'name' => NAN]);
+
+    $build = $this->bundleBuild('node', 'article');
+
+    $this->assertArrayNotHasKey('diagram', $build);
+    $html = (string) $this->container->get('renderer')->renderInIsolation($build);
+    $this->assertStringContainsString('The config object node.type.page in the active config is empty or could not be read', $html);
+    $this->assertStringContainsString('Show the full diagram', $html);
+  }
+
+  /**
+   * Creates a reference field on a content type.
+   *
+   * @param string $bundle
+   *   The content type.
+   * @param string $field_name
+   *   The field name.
+   * @param string $target_type
+   *   The entity type that the field references.
+   * @param array<string, string>|null $target_bundles
+   *   The bundles that the field references, or NULL for any bundle.
+   */
+  protected function createReference(string $bundle, string $field_name, string $target_type, ?array $target_bundles): void {
+    FieldStorageConfig::create(['field_name' => $field_name, 'entity_type' => 'node', 'type' => 'entity_reference', 'settings' => ['target_type' => $target_type]])->save();
+    FieldConfig::create(['field_name' => $field_name, 'entity_type' => 'node', 'bundle' => $bundle, 'settings' => ['handler' => 'default', 'handler_settings' => ['target_bundles' => $target_bundles]]])->save();
+  }
+
+  /**
+   * Returns the render array of the page for 1 bundle.
+   *
+   * @param string $entity_type
+   *   The entity type.
+   * @param string $bundle
+   *   The bundle.
+   * @param array<string, string> $query
+   *   The query parameters.
+   *
+   * @return array<string, mixed>
+   *   The render array.
+   */
+  protected function bundleBuild(string $entity_type, string $bundle, array $query = []): array {
+    return $this->container->get('class_resolver')->getInstanceFromDefinition(DiagramController::class)->bundleDiagram(new Request($query), $entity_type, $bundle);
+  }
+
+  /**
+   * Returns the sorted names of the config on the page for 1 bundle.
+   *
+   * @param string $entity_type
+   *   The entity type.
+   * @param string $bundle
+   *   The bundle.
+   * @param array<string, string> $query
+   *   The query parameters.
+   *
+   * @return string[]
+   *   The config names.
+   */
+  protected function bundleConfigNames(string $entity_type, string $bundle, array $query = []): array {
+    $settings = $this->bundleBuild($entity_type, $bundle, $query)['diagram']['#attached']['drupalSettings']['drexus'];
+    $names = array_map(strval(...), array_keys($settings['config']));
+    sort($names);
+
+    return $names;
   }
 
   /**

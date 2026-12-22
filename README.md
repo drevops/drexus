@@ -39,6 +39,7 @@ Bring Nexus content model diagrams into your Drupal site
 - **Pending content model** - Draws the config in the sync directory too, so you can check a model before you import it.
 - **Every bundle type** - Covers content types, vocabularies, media types, paragraph types and block types, with their fields.
 - **Reference map** - Draws each entity reference field as a line between bundles, so you can follow how content links together.
+- **Diagram of 1 bundle** - Opens a bundle with only the bundles around it, from a link in the lists of content types, vocabularies, media types, paragraph types and block types.
 - **Annotations from modules** - Draws the events, APIs, callbacks and computed fields that your modules add through a hook.
 - **Dark mode** - Matches the light or dark mode of a [supported admin theme](#dark-mode).
 - **Library install command** - Downloads the pinned Nexus release and checks its checksum before it extracts the files.
@@ -156,6 +157,28 @@ Drexus shows an error message in place of the **Sync** diagram in these cases:
 
 Drexus reads the files as they are. Modules such as Config Split can change the config during an import, and the diagram doesn't show those changes.
 
+## Diagram of 1 bundle
+
+On a large site, open the diagram of 1 bundle to see what it connects to. In the list of content types, vocabularies, media types, paragraph types or block types, open the bundle's operations and select **Content model**. The link appears only if you have the **View the content model diagram** permission.
+
+The diagram shows the bundle and the bundles 1 reference away from it, in both directions. To go further, use the **2 references** and **3 references** links on the page. **Show the full diagram** leads back to every bundle.
+
+The address holds the entity type, the bundle, the depth and the [config source](#config-source):
+
+| Address                                               | What the diagram shows                                              |
+|-------------------------------------------------------|---------------------------------------------------------------------|
+| `/admin/reports/nexus/node/article`                   | The `article` content type and the bundles 1 reference away         |
+| `/admin/reports/nexus/node/article?depth=3`           | The `article` content type and the bundles up to 3 references away  |
+| `/admin/reports/nexus/taxonomy_term/tags?source=sync` | The `tags` vocabulary and the bundles 1 reference away, in **Sync** |
+
+The entity type is `node`, `taxonomy_term`, `media`, `paragraph` or `block_content`. The depth is `1`, `2` or `3`. Drupal answers any other depth, or a bundle that the source doesn't have, with a "Page not found" error. When the other source doesn't have the bundle, its **Active** or **Sync** link opens the full diagram.
+
+References work as in the full diagram, with these details:
+
+- A reference field with no target bundles can point at any bundle of its type. Nexus draws it to an "Any" box, and Drexus doesn't follow it in either direction.
+- A Paragraphs field can exclude the paragraph types in its list. Drexus follows it to every other paragraph type.
+- A reference can lead to a bundle beyond the depth. Nexus draws that bundle under its machine name, without its configured fields.
+
 ## Dark mode
 
 On a supported admin theme, the diagram matches the light or dark mode of the page. Drexus supports these admin themes:
@@ -186,6 +209,8 @@ function mymodule_drexus_annotations_alter(array &$annotations): void {
 ```
 
 The array takes the `nodes`, `edges` and `computed_fields` of a [Nexus annotation overlay](https://github.com/drevops/nexus/blob/main/docs/annotations.md). Drexus ignores the overlay's `title`, because it sets the diagram's title from the site name. [drexus.api.php](drexus.api.php) lists every key, with an example of nodes, edges and computed fields.
+
+On the [diagram of 1 bundle](#diagram-of-1-bundle), Drexus leaves out the annotations that connect only to bundles outside the diagram.
 
 ## Additional requirements
 

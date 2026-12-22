@@ -7,3 +7,13 @@ drexus.diagram:
     _permission: 'view nexus content model'
   options:
     _admin_route: TRUE
+
+drexus.bundle_diagram:
+  path: '/admin/reports/nexus/{entity_type}/{bundle}'
+  defaults:
+    _controller: '\Drupal\drexus\Controller\DiagramController::bundleDiagram'
+    _title: 'Content model'
+  requirements:
+    _permission: 'view nexus content model'
+  options:
+    _admin_route: TRUE
