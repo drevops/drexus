@@ -14,7 +14,7 @@ describe('Drupal.behaviors.drexus', () => {
       behaviors: {},
       t: (text, args = {}) =>
         Object.keys(args).reduce(
-          (result, key) => result.replace(key, args[key]),
+          (result, key) => result.replaceAll(key, args[key]),
           text,
         ),
     };
@@ -124,19 +124,24 @@ describe('Drupal.behaviors.drexus', () => {
     expect(window.Nexus.mount).toHaveBeenCalledTimes(1);
   });
 
-  it('reports a missing Nexus library before the element', () => {
-    Drupal.behaviors.drexus.attach(document);
+  it.each(['install-it', 'install-it --replace'])(
+    'reports a missing Nexus library before the element, with the command "%s"',
+    (installCommand) => {
+      global.drupalSettings.drexus = { ...settings, installCommand };
 
-    const element = document.querySelector('[data-drexus-diagram]');
-    expect(element.hidden).toBe(true);
+      Drupal.behaviors.drexus.attach(document);
 
-    const message = element.previousElementSibling;
-    expect(message.getAttribute('role')).toBe('alert');
-    expect(message.classList.contains('messages--error')).toBe(true);
-    expect(message.textContent).toBe(
-      'The Nexus library is not installed. Run "drush drexus:install-library" or "vendor/bin/dr drexus:install-library", or see the status report.',
-    );
-  });
+      const element = document.querySelector('[data-drexus-diagram]');
+      expect(element.hidden).toBe(true);
+
+      const message = element.previousElementSibling;
+      expect(message.getAttribute('role')).toBe('alert');
+      expect(message.classList.contains('messages--error')).toBe(true);
+      expect(message.textContent).toBe(
+        `The Nexus library is not installed. Run "drush ${installCommand}" or "vendor/bin/dr ${installCommand}", or see the status report.`,
+      );
+    },
+  );
 
   it.each([
     ['before Nexus attaches a shadow root', false],

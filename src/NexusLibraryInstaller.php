@@ -66,11 +66,11 @@ class NexusLibraryInstaller {
     $target = $this->root . '/' . NexusLibrary::DIRECTORY;
     $libraries = dirname($target);
 
-    if (!$replace && $this->exists($target)) {
+    if (!$replace && NexusLibrary::pathExists($target)) {
       throw $this->existsException($target);
     }
 
-    $has_libraries = $this->exists($libraries);
+    $has_libraries = NexusLibrary::pathExists($libraries);
     $writable = $has_libraries ? $libraries : $this->root;
 
     if (!is_dir($writable) || !is_writable($writable)) {
@@ -98,7 +98,7 @@ class NexusLibraryInstaller {
     }
     finally {
       // After a failure, the backup is the only copy of the old library.
-      if ($problem !== NULL && $this->exists($backup)) {
+      if ($problem !== NULL && NexusLibrary::pathExists($backup)) {
         $problem .= sprintf(' The previous library could not be moved back. Move it from %s to %s.', $backup, $target);
       }
       else {
@@ -344,7 +344,7 @@ class NexusLibraryInstaller {
    *   Whether to replace an existing library.
    */
   protected function swap(string $source, string $target, string $backup, bool $replace): void {
-    $replaced = $this->exists($target);
+    $replaced = NexusLibrary::pathExists($target);
 
     // The library can appear during the download.
     if ($replaced && !$replace) {
@@ -374,13 +374,6 @@ class NexusLibraryInstaller {
    */
   protected function move(string $source, string $target): bool {
     return @rename($source, $target);
-  }
-
-  /**
-   * Checks whether a path exists, also as a broken symbolic link.
-   */
-  protected function exists(string $path): bool {
-    return file_exists($path) || is_link($path);
   }
 
   /**

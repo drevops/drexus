@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drexus\Unit;
 
+use Drupal\Component\Serialization\Yaml;
 use Drupal\drexus\NexusLibrary;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -53,6 +54,16 @@ class NexusLibraryUnitTest extends UnitTestCase {
 
     $this->assertGreaterThanOrEqual(0, version_compare($composer['require-dev']['drevops/nexus'], NexusLibrary::MINIMUM_VERSION));
     $this->assertStringContainsString('older than ' . NexusLibrary::MINIMUM_VERSION, $this->projectFile('README.md'));
+  }
+
+  /**
+   * Tests that Drupal loads the script that the module installs.
+   */
+  public function testLibraryDefinition(): void {
+    $libraries = Yaml::decode($this->projectFile('drexus.libraries.yml'));
+
+    $this->assertContains('dist/nexus.js', NexusLibrary::FILES);
+    $this->assertSame(['/' . NexusLibrary::DIRECTORY . '/dist/nexus.js'], array_keys($libraries['nexus']['js']));
   }
 
   /**

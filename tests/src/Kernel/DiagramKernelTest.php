@@ -126,6 +126,36 @@ class DiagramKernelTest extends KernelTestBase {
   }
 
   /**
+   * Tests a site with no content model config.
+   */
+  public function testEmptyActiveConfig(): void {
+    $this->assertProblem('The site has no content model config.', NULL);
+  }
+
+  /**
+   * Tests an active config object with a value that JSON can't hold.
+   *
+   * @param mixed $value
+   *   The name of the content type.
+   */
+  #[DataProvider('dataProviderActiveProblems')]
+  public function testActiveProblems(mixed $value): void {
+    $this->container->get('config.storage')->write('node.type.page', ['type' => 'page', 'name' => $value]);
+
+    $this->assertProblem('The config object node.type.page in the active config is empty or could not be read', NULL);
+  }
+
+  /**
+   * Provides data for testing a broken object in the active config.
+   */
+  public static function dataProviderActiveProblems(): array {
+    return [
+      'invalid UTF-8' => ["Caf\xC3"],
+      'not a number' => [NAN],
+    ];
+  }
+
+  /**
    * Tests a sync directory with no content model that can be drawn.
    *
    * @param array<string, string>|null $files
@@ -198,19 +228,22 @@ class DiagramKernelTest extends KernelTestBase {
     $settings = Settings::getAll();
     unset($settings['config_sync_directory']);
     new Settings($settings);
+    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
 
     $this->assertArrayHasKey('diagram', $this->build());
     $this->assertProblem('The site has no config sync directory.');
   }
 
   /**
-   * Asserts that the page for the sync directory shows a message only.
+   * Asserts that the page shows a message only.
    *
    * @param string $expected
    *   The HTML expected on the page.
+   * @param string|null $source
+   *   The value of the source parameter, or NULL for no parameter.
    */
-  protected function assertProblem(string $expected): void {
-    $build = $this->build('sync');
+  protected function assertProblem(string $expected, ?string $source = 'sync'): void {
+    $build = $this->build($source);
 
     $this->assertArrayNotHasKey('diagram', $build);
 
@@ -241,6 +274,7 @@ class DiagramKernelTest extends KernelTestBase {
   public function testAnnotationsAlterHook(): void {
     $this->enableModules(['drexus_test']);
     $this->config('system.site')->set('name', 'Drexus test site')->save();
+    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
 
     $build = $this->build();
 
