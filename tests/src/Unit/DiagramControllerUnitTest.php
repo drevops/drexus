@@ -575,17 +575,19 @@ class DiagramControllerUnitTest extends UnitTestCase {
           'field.field.node.article.field_tags' => $field,
         ],
       ],
+      'field storages only' => [['field.storage.comment.comment_body' => ['type' => 'text_long']], []],
+      'fields and storages only' => [['field.storage.node.field_tags' => $storage, 'field.field.node.article.field_tags' => $field], []],
       'missing nested keys stay absent' => [
-        ['field.field.node.article.field_body' => ['label' => 'Body', 'settings' => []]],
-        ['field.field.node.article.field_body' => ['label' => 'Body']],
+        ['node.type.article' => $article, 'field.field.node.article.field_body' => ['label' => 'Body', 'settings' => []]],
+        ['node.type.article' => $article, 'field.field.node.article.field_body' => ['label' => 'Body']],
       ],
       'settings that are not an array' => [
-        ['field.storage.node.field_body' => ['type' => 'string', 'settings' => 'broken']],
-        ['field.storage.node.field_body' => ['type' => 'string']],
+        ['node.type.article' => $article, 'field.storage.node.field_body' => ['type' => 'string', 'settings' => 'broken']],
+        ['node.type.article' => $article, 'field.storage.node.field_body' => ['type' => 'string']],
       ],
       'empty values are kept' => [
-        ['field.field.node.article.field_body' => ['default_value' => [], 'description' => '', 'required' => FALSE, 'translatable' => NULL]],
-        ['field.field.node.article.field_body' => ['description' => '', 'required' => FALSE, 'translatable' => NULL, 'default_value' => []]],
+        ['node.type.article' => $article, 'field.field.node.article.field_body' => ['default_value' => [], 'description' => '', 'required' => FALSE, 'translatable' => NULL]],
+        ['node.type.article' => $article, 'field.field.node.article.field_body' => ['description' => '', 'required' => FALSE, 'translatable' => NULL, 'default_value' => []]],
       ],
     ];
   }

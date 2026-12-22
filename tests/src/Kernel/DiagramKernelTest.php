@@ -133,6 +133,18 @@ class DiagramKernelTest extends KernelTestBase {
   }
 
   /**
+   * Tests that field storages with no bundle count as no content model.
+   */
+  public function testFieldStoragesOnly(): void {
+    $data = ['entity_type' => 'comment', 'field_name' => 'comment_body', 'type' => 'text_long'];
+    $this->container->get('config.storage')->write('field.storage.comment.comment_body', $data);
+    $this->container->get('config.storage.sync')->write('field.storage.comment.comment_body', $data);
+
+    $this->assertProblem('The site has no content model config.', NULL);
+    $this->assertProblem('The config sync directory is missing, cannot be read or has no content model config.');
+  }
+
+  /**
    * Tests an active config object with a value that JSON can't hold.
    *
    * @param mixed $value

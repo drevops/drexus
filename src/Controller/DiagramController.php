@@ -394,7 +394,7 @@ class DiagramController extends ControllerBase {
       return $this->t('The config object @name in the active config is empty or could not be read, so there is no complete content model to draw. The site log has the details.', ['@name' => $name]);
     }
 
-    if ($config === []) {
+    if (!$this->holdsBundle($config)) {
       return $this->t('The site has no content model config.');
     }
 
@@ -436,11 +436,29 @@ class DiagramController extends ControllerBase {
       return $this->t('The file @file in the config sync directory is empty or could not be read, so there is no complete content model to draw. The site log has the details.', ['@file' => $name . '.yml']);
     }
 
-    if ($config === []) {
+    if (!$this->holdsBundle($config)) {
       return $this->t('The config sync directory is missing, cannot be read or has no content model config.');
     }
 
     return $config;
+  }
+
+  /**
+   * Checks whether config holds a bundle, which Nexus needs to draw a model.
+   *
+   * @param array<string, array<string, mixed>> $config
+   *   The content model config, keyed by config name.
+   */
+  protected function holdsBundle(array $config): bool {
+    foreach (array_keys($config) as $name) {
+      foreach (self::KEYS as $prefix => $keys) {
+        if ($keys === self::BUNDLE_KEYS && str_starts_with($name, $prefix)) {
+          return TRUE;
+        }
+      }
+    }
+
+    return FALSE;
   }
 
   /**
