@@ -47,7 +47,12 @@
     attach(context) {
       once('drexus', '[data-drexus-diagram]', context).forEach((element) => {
         if (typeof window.Nexus === 'undefined') {
-          showError(element, Drupal.t('The Nexus library is not installed.'));
+          showError(
+            element,
+            Drupal.t(
+              'The Nexus library is not installed. Run "drush drexus:install-library" or "vendor/bin/dr drexus:install-library", or see the status report.',
+            ),
+          );
           return;
         }
 

@@ -52,7 +52,7 @@ drush pm:install drexus
 
 ## Post-installation
 
-1. Install the Nexus library into `libraries/nexus` in your docroot, as [Install the Nexus library](#install-the-nexus-library) describes.
+1. Install the Nexus library with `drush drexus:install-library` or `vendor/bin/dr drexus:install-library`. Use Composer instead when your site deploys from `composer.lock`. [Install the Nexus library](#install-the-nexus-library) describes both.
 2. Grant the **View the content model diagram** permission to the roles that need the diagram, at `/admin/people/permissions`.
 3. Open **Reports > Content model** at `/admin/reports/nexus`.
 
@@ -60,7 +60,41 @@ Drexus has no settings page. Check the library at **Reports > Status report**, a
 
 ### Install the Nexus library
 
-Drexus loads Nexus from `/libraries/nexus/dist/nexus.js` and doesn't ship it. Install it with Composer, so your `composer.lock` pins the release.
+Drexus loads Nexus from `/libraries/nexus/dist/nexus.js` and doesn't ship it. Pick the method that matches how your site deploys:
+
+- If your site deploys from `composer.lock`, [install Nexus with Composer](#install-with-composer). This is the recommended method, because `composer.lock` then pins the release.
+- For any other site, [install Nexus with Drush](#install-with-drush). Composer doesn't track a library that Drush downloads, so run the command on each copy of the site.
+
+#### Install with Drush
+
+The command installs Nexus 1.2.0, the release that this version of Drexus pins. It downloads the archive from GitHub over HTTPS and extracts it only when its SHA-256 checksum matches the one in the module. To install the library:
+
+```bash
+drush drexus:install-library
+```
+
+Drush has this command in version 13.7 and later releases of Drush 13. With any other Drush version, or with no Drush, use `dr`, the command-line tool in Drupal core:
+
+```bash
+vendor/bin/dr drexus:install-library
+```
+
+Both tools take the same option.
+
+When `libraries/nexus` already exists, the command stops and leaves it as it is. To replace the whole directory, add the `--replace` option, then rebuild the caches so browsers load the new files:
+
+```bash
+drush drexus:install-library --replace
+drush cache:rebuild
+```
+
+When the installation fails, the command prints the reason, exits with an error code and keeps the existing library. If the existing library can't be moved back into place, the message names the directory that holds it. A warning after a successful installation names temporary files that you need to delete by hand.
+
+In a script that runs on every deploy, always pass `--replace`, because the command exits with an error when the library exists. The option is safe to repeat: the old library stays when a replacement fails.
+
+Run the command as a system user that can write to `libraries`, or to the docroot when `libraries` doesn't exist yet. That system user owns the new files, and every other user can read them.
+
+#### Install with Composer
 
 Composer puts the library where your `composer.json` maps `type:drupal-library`. A project made from `drupal/recommended-project` maps it to `web/libraries/{$name}`.
 
@@ -92,7 +126,9 @@ Composer puts the library where your `composer.json` maps `type:drupal-library`.
 
     Confirm that `libraries/nexus/dist/nexus.js` exists in your docroot.
 
-To install Nexus by hand, download `nexus-1.2.0.tar.gz` from [Nexus releases](https://github.com/drevops/nexus/releases) and extract it into `libraries/nexus` in your docroot.
+#### Install by hand
+
+Download `nexus-1.2.0.tar.gz` from [Nexus releases](https://github.com/drevops/nexus/releases) and extract it into `libraries/nexus` in your docroot.
 
 ## Config source
 
@@ -176,6 +212,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 ## Security
 
 The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. The permission covers the config sync directory too, which can hold a content model that isn't live yet. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. Dependencies, UUIDs and third-party settings stay on the server. The annotations that modules add reach the page too, so keep secrets such as API keys out of them. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes. It shows any HTML in an annotation as text.
+
+The `drexus:install-library` command is the only part of Drexus that downloads anything, and no page or form can start it. It accepts only the Nexus release that Drexus pins.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 

@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\drexus;
+
+/**
+ * Describes the Nexus library that Drexus loads.
+ */
+final class NexusLibrary {
+
+  /**
+   * The Nexus version that the module installs.
+   */
+  public const string VERSION = '1.2.0';
+
+  /**
+   * The SHA-256 digest of the release archive of the installed version.
+   */
+  public const string SHA256 = '5a3fa97785b7640d0e5c40a78ed6a413dbca5fdb4e0381fcec6a225d7b1f5516';
+
+  /**
+   * The address of the release archive of the installed version.
+   */
+  public const string ARCHIVE_URL = 'https://github.com/drevops/nexus/releases/download/' . self::VERSION . '/nexus-' . self::VERSION . '.tar.gz';
+
+  /**
+   * The lowest Nexus version that Drexus supports.
+   */
+  public const string MINIMUM_VERSION = '1.2.0';
+
+  /**
+   * The directory of the library, relative to the Drupal root.
+   */
+  public const string DIRECTORY = 'libraries/nexus';
+
+  /**
+   * The files that Drexus needs, relative to the library directory.
+   */
+  public const array FILES = ['dist/nexus.js', 'dist/nexus.css'];
+
+  /**
+   * The extensions of the files that the release archive can hold.
+   */
+  public const array EXTENSIONS = ['css', 'html', 'js', 'json', 'md', 'png', 'svg', 'txt'];
+
+  /**
+   * The extensions that no part of a path in the release archive can have.
+   *
+   * A web server can run a file by an extension anywhere in its name, such as
+   * "x.php.txt". Each item is a part of a regular expression.
+   */
+  public const array BLOCKED_EXTENSIONS = [
+    'php\d*',
+    'phtml',
+    'pht',
+    'phar',
+    'phps',
+    'cgi',
+    'pl',
+    'py',
+    'sh',
+    'shtml',
+    'asp',
+    'aspx',
+    'jsp',
+  ];
+
+}
