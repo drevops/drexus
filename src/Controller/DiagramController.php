@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\drexus\Controller;
 
+use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\Controller\ControllerBase;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -14,16 +15,43 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 class DiagramController extends ControllerBase {
 
   /**
-   * The config name prefixes that the Nexus parser reads.
+   * The keys that the Nexus parser reads from a bundle's config.
    */
-  protected const PREFIXES = [
-    'node.type.',
-    'taxonomy.vocabulary.',
-    'media.type.',
-    'paragraphs.paragraphs_type.',
-    'block_content.type.',
-    'field.storage.',
-    'field.field.',
+  protected const BUNDLE_KEYS = ['name', 'label', 'description'];
+
+  /**
+   * The keys that the Nexus parser reads, per config name prefix.
+   *
+   * A dot separates the levels of a nested key.
+   */
+  protected const KEYS = [
+    'node.type.' => self::BUNDLE_KEYS,
+    'taxonomy.vocabulary.' => self::BUNDLE_KEYS,
+    'media.type.' => self::BUNDLE_KEYS,
+    'paragraphs.paragraphs_type.' => self::BUNDLE_KEYS,
+    'block_content.type.' => self::BUNDLE_KEYS,
+    'field.storage.' => [
+      'entity_type',
+      'field_name',
+      'type',
+      'cardinality',
+      'settings.target_type',
+      'settings.allowed_values',
+      'settings.allowed_values_function',
+    ],
+    'field.field.' => [
+      'entity_type',
+      'bundle',
+      'field_name',
+      'field_type',
+      'label',
+      'description',
+      'required',
+      'translatable',
+      'default_value',
+      'settings.handler_settings.target_bundles',
+      'settings.handler_settings.negate',
+    ],
   ];
 
   public function __construct(
@@ -66,22 +94,51 @@ class DiagramController extends ControllerBase {
    * Returns the active content model config, keyed by config name.
    *
    * @return array<string, array<string, mixed>>
-   *   The config data, keyed by config name.
+   *   The keys that Nexus reads from each config object, keyed by config name.
    */
   protected function modelConfig(): array {
     $config = [];
 
-    foreach (self::PREFIXES as $prefix) {
+    foreach (self::KEYS as $prefix => $keys) {
       $names = $this->activeStorage->listAll($prefix);
 
       if ($names === []) {
         continue;
       }
 
-      $config += $this->activeStorage->readMultiple($names);
+      foreach ($this->activeStorage->readMultiple($names) as $name => $data) {
+        $config[$name] = $this->pick($data, $keys);
+      }
     }
 
     return $config;
+  }
+
+  /**
+   * Returns a copy of config data that holds only the given keys.
+   *
+   * @param array<string, mixed> $data
+   *   The config data.
+   * @param string[] $keys
+   *   The keys to keep, with a dot between the levels of a nested key.
+   *
+   * @return array<string, mixed>
+   *   The kept keys and their values. A key that the data lacks stays absent.
+   */
+  protected function pick(array $data, array $keys): array {
+    $picked = [];
+
+    foreach ($keys as $key) {
+      $parents = explode('.', $key);
+      $exists = FALSE;
+      $value = NestedArray::getValue($data, $parents, $exists);
+
+      if ($exists) {
+        NestedArray::setValue($picked, $parents, $value);
+      }
+    }
+
+    return $picked;
   }
 
 }

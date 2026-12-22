@@ -23,36 +23,68 @@ class DiagramKernelTest extends KernelTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $modules = ['drexus', 'field', 'node', 'system', 'taxonomy', 'text', 'user'];
+  protected static $modules = ['content_translation', 'drexus', 'field', 'language', 'menu_ui', 'node', 'system', 'taxonomy', 'text', 'user'];
 
   /**
-   * Tests that the page hands Nexus the content model config only.
+   * Tests that the page hands Nexus only the config that it reads.
    */
   public function testDiagramConfig(): void {
     $this->installEntitySchema('node');
 
     $this->config('system.site')->set('name', 'Drexus test site')->save();
 
-    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
-    Vocabulary::create(['vid' => 'tags', 'name' => 'Tags'])->save();
-    FieldStorageConfig::create(['field_name' => 'field_body', 'entity_type' => 'node', 'type' => 'text_long'])->save();
-    FieldConfig::create(['field_name' => 'field_body', 'entity_type' => 'node', 'bundle' => 'article', 'label' => 'Body'])->save();
+    $node_type = NodeType::create(['type' => 'article', 'name' => 'Article', 'description' => 'News.']);
+    $node_type->setThirdPartySetting('menu_ui', 'available_menus', ['main']);
+    $node_type->setThirdPartySetting('menu_ui', 'parent', 'main:');
+    $node_type->save();
+    $this->config('node.type.article')->set('_core', ['default_config_hash' => 'hash'])->save();
+
+    Vocabulary::create(['vid' => 'tags', 'name' => 'Tags', 'description' => 'Topics.'])->save();
+
+    FieldStorageConfig::create(['field_name' => 'field_tags', 'entity_type' => 'node', 'type' => 'entity_reference', 'settings' => ['target_type' => 'taxonomy_term']])->save();
+    $field = FieldConfig::create([
+      'field_name' => 'field_tags',
+      'entity_type' => 'node',
+      'bundle' => 'article',
+      'label' => 'Tags',
+      'description' => 'Pick tags.',
+      'settings' => ['handler' => 'default', 'handler_settings' => ['target_bundles' => ['tags' => 'tags']]],
+    ]);
+    $field->setThirdPartySetting('content_translation', 'translation_sync', ['target_id' => 'target_id']);
+    $field->save();
+
+    $stored_field = $this->config('field.field.node.article.field_tags')->getRawData();
+    $this->assertArrayHasKey('uuid', $stored_field);
+    $this->assertArrayHasKey('dependencies', $stored_field);
+    $this->assertArrayHasKey('third_party_settings', $stored_field);
 
     $build = $this->container->get('class_resolver')->getInstanceFromDefinition(DiagramController::class)->diagram();
 
     $settings = $build['#attached']['drupalSettings']['drexus'];
     $this->assertSame('Drexus test site', $settings['title']);
-
-    $config = $settings['config'];
-    $expected_names = ['node.type.article', 'taxonomy.vocabulary.tags', 'field.storage.node.field_body', 'field.field.node.article.field_body'];
-    $this->assertSame($expected_names, array_values(array_intersect(array_keys($config), $expected_names)));
-    $this->assertSame('Article', $config['node.type.article']['name']);
-    $this->assertSame('Tags', $config['taxonomy.vocabulary.tags']['name']);
-    $this->assertSame('text_long', $config['field.storage.node.field_body']['type']);
-    $this->assertSame('Body', $config['field.field.node.article.field_body']['label']);
-
-    $unexpected_names = preg_grep('/^(node\.type|taxonomy\.vocabulary|media\.type|paragraphs\.paragraphs_type|block_content\.type|field\.storage|field\.field)\./', array_keys($config), PREG_GREP_INVERT);
-    $this->assertSame([], $unexpected_names);
+    $this->assertSame([
+      'node.type.article' => ['name' => 'Article', 'description' => 'News.'],
+      'taxonomy.vocabulary.tags' => ['name' => 'Tags', 'description' => 'Topics.'],
+      'field.storage.node.field_tags' => [
+        'entity_type' => 'node',
+        'field_name' => 'field_tags',
+        'type' => 'entity_reference',
+        'cardinality' => 1,
+        'settings' => ['target_type' => 'taxonomy_term'],
+      ],
+      'field.field.node.article.field_tags' => [
+        'entity_type' => 'node',
+        'bundle' => 'article',
+        'field_name' => 'field_tags',
+        'field_type' => 'entity_reference',
+        'label' => 'Tags',
+        'description' => 'Pick tags.',
+        'required' => FALSE,
+        'translatable' => TRUE,
+        'default_value' => [],
+        'settings' => ['handler_settings' => ['target_bundles' => ['tags' => 'tags']]],
+      ],
+    ], $settings['config']);
   }
 
   /**

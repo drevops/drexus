@@ -79,6 +79,7 @@ class DiagramFunctionalTest extends BrowserTestBase {
 
     $settings = $this->getDrupalSettings();
     $this->assertSame('Article', $settings['drexus']['config']['node.type.article']['name']);
+    $this->assertArrayNotHasKey('uuid', $settings['drexus']['config']['node.type.article']);
     $this->assertArrayNotHasKey('system.site', $settings['drexus']['config']);
   }
 
