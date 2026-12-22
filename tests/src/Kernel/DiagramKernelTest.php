@@ -61,6 +61,7 @@ class DiagramKernelTest extends KernelTestBase {
     $build = $this->container->get('class_resolver')->getInstanceFromDefinition(DiagramController::class)->diagram();
 
     $settings = $build['#attached']['drupalSettings']['drexus'];
+    $this->assertArrayNotHasKey('annotations', $settings);
     $this->assertSame('Drexus test site', $settings['title']);
     $this->assertSame([
       'node.type.article' => ['name' => 'Article', 'description' => 'News.'],
@@ -85,6 +86,34 @@ class DiagramKernelTest extends KernelTestBase {
         'settings' => ['handler_settings' => ['target_bundles' => ['tags' => 'tags']]],
       ],
     ], $settings['config']);
+  }
+
+  /**
+   * Tests that a module adds annotations through the alter hook.
+   */
+  public function testAnnotationsAlterHook(): void {
+    $this->enableModules(['drexus_test']);
+    $this->config('system.site')->set('name', 'Drexus test site')->save();
+
+    $build = $this->container->get('class_resolver')->getInstanceFromDefinition(DiagramController::class)->diagram();
+
+    $settings = $build['#attached']['drupalSettings']['drexus'];
+    $this->assertSame('Drexus test site', $settings['title']);
+    $this->assertSame([
+      'nodes' => [
+        ['id' => 'drexus_test_article_published', 'kind' => 'event', 'label' => 'Article published', 'attach' => 'node.article'],
+        ['id' => 'drexus_test_newsletter_api', 'kind' => 'api', 'label' => 'Newsletter API', 'method' => 'POST'],
+        ['id' => 'drexus_test_note', 'kind' => 'note', 'note' => 'Sent **daily** <img src="x" onerror="window.drexusTestInjected = true">'],
+      ],
+      'edges' => [
+        ['from' => 'drexus_test_article_published', 'to' => 'drexus_test_newsletter_api', 'label' => 'notifies'],
+      ],
+      'computed_fields' => [
+        'node.article' => [
+          ['name' => 'drexus_test_reading_time', 'label' => 'Reading time'],
+        ],
+      ],
+    ], $settings['annotations']);
   }
 
   /**

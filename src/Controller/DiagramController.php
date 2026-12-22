@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\drexus\Controller;
 
+use Drupal\Component\Serialization\Json;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\Controller\ControllerBase;
@@ -87,6 +88,12 @@ class DiagramController extends ControllerBase {
       'title' => $this->config('system.site')->get('name'),
     ];
 
+    $annotations = $this->annotations();
+
+    if ($annotations !== []) {
+      $settings['annotations'] = $annotations;
+    }
+
     $dark_mode_classes = $this->darkModeClasses();
 
     if ($dark_mode_classes !== NULL) {
@@ -104,12 +111,66 @@ class DiagramController extends ControllerBase {
         'library' => ['drexus/diagram'],
         'drupalSettings' => ['drexus' => $settings],
       ],
-      // Adding a bundle or a field changes the config list, which no cache
-      // tag covers.
+      // No cache tag covers the config list or the data that annotation hooks
+      // read.
       '#cache' => [
         'max-age' => 0,
       ],
     ];
+  }
+
+  /**
+   * Returns the annotations that modules add to the diagram.
+   *
+   * @return array<string, array<int|string, mixed>>
+   *   The 'nodes', 'edges' and 'computed_fields' that hold items. Any other key
+   *   is left out.
+   *
+   * @see hook_drexus_annotations_alter()
+   */
+  protected function annotations(): array {
+    $annotations = ['nodes' => [], 'edges' => [], 'computed_fields' => []];
+    $this->moduleHandler()->alter('drexus_annotations', $annotations);
+
+    if (!is_array($annotations)) {
+      return [];
+    }
+
+    $computed_fields = $annotations['computed_fields'] ?? [];
+
+    // A list with a gap in its keys encodes as a JSON object, and Nexus skips
+    // a list that is not a JSON array.
+    $annotations = array_filter([
+      'nodes' => $this->reindex($annotations['nodes'] ?? []),
+      'edges' => $this->reindex($annotations['edges'] ?? []),
+      'computed_fields' => is_array($computed_fields) ? array_filter(array_map($this->reindex(...), $computed_fields)) : [],
+    ]);
+
+    // 1 value that JSON can't hold empties drupalSettings for the whole page.
+    // The check nests the annotations as deep as drupalSettings does, because
+    // JSON encoding has a depth limit.
+    Json::encode(['drexus' => ['annotations' => $annotations]]);
+
+    if (json_last_error() !== JSON_ERROR_NONE) {
+      $this->getLogger('drexus')->warning('The content model diagram left out the annotations of modules, because they cannot be encoded as JSON: @error', ['@error' => json_last_error_msg()]);
+
+      return [];
+    }
+
+    return $annotations;
+  }
+
+  /**
+   * Returns the values of a list with sequential keys.
+   *
+   * @param mixed $list
+   *   The list.
+   *
+   * @return array<int, mixed>
+   *   The values, or an empty array when the list is not an array.
+   */
+  protected function reindex(mixed $list): array {
+    return is_array($list) ? array_values($list) : [];
   }
 
   /**

@@ -59,6 +59,10 @@
           options.theme = theme;
         }
 
+        if (settings.annotations) {
+          options.annotations = settings.annotations;
+        }
+
         window.Nexus.mount(element, options).catch((error) => {
           showError(
             element,

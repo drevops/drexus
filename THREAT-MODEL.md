@@ -3,7 +3,7 @@
 
 ## System
 Drexus is a Drupal module, published on Drupal.org as `drupal/drexus`, that site owners install on their own Drupal 11 or 12 sites.
-It adds 1 administration page, `/admin/reports/nexus`, that passes parts of the site's bundle and field configuration to the third-party Nexus JavaScript library. Nexus draws them as a diagram in the browser.
+It adds 1 administration page, `/admin/reports/nexus`, that passes parts of the site's bundle and field configuration, and the annotations that other modules add, to the third-party Nexus JavaScript library. Nexus draws them as a diagram in the browser.
 The site owner installs Nexus separately into `libraries/nexus`; the module does not ship it.
 `tests/`, `scripts/`, `.github/` and the other `export-ignore` entries in `.gitattributes` do not ship.
 
@@ -12,7 +12,7 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 - P2 Authenticated user without the `view nexus content model` permission. Controls: request paths and their own session. Trusted for: nothing on the diagram page.
 - P3 Content structure administrator: holds the bundle or field administration permissions of core. Controls: bundle and field labels, descriptions and help text in active config. Trusted for: editing the content model, not for running script in another user's browser.
 - P4 Diagram viewer: holds `view nexus content model` (marked `restrict access: true`). Controls: nothing the page reads. Trusted for: reading the config keys that Nexus reads, for every bundle and field.
-- P5 Site owner: installs the module and the Nexus library. Controls: the file at `libraries/nexus/dist/nexus.js`. Trusted for: everything.
+- P5 Site owner: installs the module, the Nexus library and the other modules of the site. Controls: the file at `libraries/nexus/dist/nexus.js`, and which modules implement `hook_drexus_annotations_alter()`. Trusted for: everything.
 - P6 Pull request author: opens pull requests against this repository. Controls: the code and scripts that CI runs. Trusted for: nothing beyond the pull request jobs (assumed).
 
 ## Assets
@@ -30,21 +30,23 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 
 ## Validation
 - V1 An access finding names the principal, the request and the route requirement it passes.
-- V2 A script injection finding names the config key P3 sets, the value, and the Drexus or Nexus code path that inserts it as HTML.
+- V2 A script injection finding names the config key P3 sets or the annotation key a module fills from site data, the value, and the Drexus or Nexus code path that inserts it as HTML.
 - V3 Run `ahoy test-functional` for the access tests in `tests/src/Functional/DiagramFunctionalTest.php`, and `ahoy test-javascript` for the behavior tests in `js/drexus.test.js`.
 
 ## Surfaces
 ### S1 Content model page
 - paths: `drexus.routing.yml`, `drexus.permissions.yml`, `drexus.libraries.yml`, `drexus.links.menu.yml`, `src/Controller/**`, `js/drexus.js`, `css/drexus.css`
 - reached by: P1, P2, P3, P4
-- input: bundle and field config in the active config storage (set by P3), the site name, the active theme and its base themes, and the Nexus script at `/libraries/nexus/dist/nexus.js` (set by P5)
+- input: bundle and field config in the active config storage (set by P3), the site name, the active theme and its base themes, the annotations that modules add through `hook_drexus_annotations_alter()` (module code set by P5, which can build text from site data that P1, P2 or P3 wrote), and the Nexus script at `/libraries/nexus/dist/nexus.js` (set by P5)
 - invariants:
   - I1 The `drexus.diagram` route requires the `view nexus content model` permission. Enforced: `drexus.routing.yml` `drexus.diagram`.
   - I2 The permission is marked `restrict access: true`. Enforced: `drexus.permissions.yml` `view nexus content model`.
   - I3 The controller reads only config names under the content model prefixes and takes no request input. It sends only the keys listed for each prefix. Enforced: `src/Controller/DiagramController.php` `DiagramController::KEYS`, `DiagramController::modelConfig()`. For a supported theme, it also sends a constant list of dark mode classes, and no theme name. Enforced: `src/Controller/DiagramController.php` `DiagramController::DARK_MODE_CLASSES`.
-  - I4 Config reaches the page only as `drupalSettings`, which core encodes as JSON. Enforced: `src/Controller/DiagramController.php` `DiagramController::diagram()`.
+  - I4 Config and annotations reach the page only as `drupalSettings`, which core encodes as JSON. Enforced: `src/Controller/DiagramController.php` `DiagramController::diagram()`.
   - I5 The behavior writes its own messages with `textContent`. Enforced: `js/drexus.js` `Drupal.behaviors.drexus`.
-- sinks: `Nexus.mount()` with the config, and the element's `textContent`. Without a `theme` option, Nexus picks one from the `nexusTheme` browser storage key or the system theme
+  - I11 Of the annotations, the controller sends only the `nodes`, `edges` and `computed_fields` keys. It doesn't filter the items inside them, so every viewer (P4) can read whatever a module puts there. It sends no annotations when the hook leaves something other than an array, or a value that JSON can't hold, such as text with invalid UTF-8. The second case logs a warning. Without this check, 1 such value would empty `drupalSettings` for every script on the page. Enforced: `src/Controller/DiagramController.php` `DiagramController::annotations()`.
+  - I12 Nexus 1.2.0 never inserts unescaped annotation text as HTML. It draws labels and methods on a canvas, escapes them in tooltips and sets the text of note badges with `textContent`. It draws the body of a `note` node from a Markdown subset, where every string is escaped and a link becomes a `span` with no address to open. Enforced: Nexus `src/render.js`, `src/note-markdown.js` and `src/rich-text.js`. Tested: `tests/src/FunctionalJavascript/DiagramFunctionalJavascriptTest.php` `testAnnotations()`, for the body of a `note` node.
+- sinks: `Nexus.mount()` with the config and the annotations, and the element's `textContent`. Without a `theme` option, Nexus picks one from the `nexusTheme` browser storage key or the system theme
 
 ### S2 Status report requirement
 - paths: `src/Hook/**`
@@ -66,4 +68,4 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 - sinks: the Composer extraction into `build/web/libraries/nexus`, the deploy push
 
 ## Global invariants
-- G1 The module sends config to the browser only on the `drexus.diagram` route. Enforced: `src/Controller/DiagramController.php` `DiagramController::diagram()`.
+- G1 The module sends config and annotations to the browser only on the `drexus.diagram` route. Enforced: `src/Controller/DiagramController.php` `DiagramController::diagram()`.

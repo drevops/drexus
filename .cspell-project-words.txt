@@ -1,3 +1,4 @@
+addtogroup
 ahoy
 alexskrypnyk
 ansiutf
@@ -54,6 +55,7 @@ lullabot
 mglaman
 mikey
 multisite
+mymodule
 myextension
 nohup
 normalise
