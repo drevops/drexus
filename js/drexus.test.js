@@ -134,7 +134,7 @@ describe('Drupal.behaviors.drexus', () => {
     expect(message.getAttribute('role')).toBe('alert');
     expect(message.classList.contains('messages--error')).toBe(true);
     expect(message.textContent).toBe(
-      'The Nexus library is not installed. Run "drush drexus:install-library", or see the status report.',
+      'The Nexus library is not installed. Run "drush drexus:install-library" or "vendor/bin/dr drexus:install-library", or see the status report.',
     );
   });
 

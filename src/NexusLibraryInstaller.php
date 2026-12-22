@@ -64,10 +64,6 @@ class NexusLibraryInstaller {
     $target = $this->root . '/' . NexusLibrary::DIRECTORY;
     $libraries = dirname($target);
 
-    if (!$this->hasZlib()) {
-      throw new NexusLibraryException('PHP needs the zlib extension to extract the Nexus archive.');
-    }
-
     if (!$replace && $this->exists($target)) {
       throw new NexusLibraryException(sprintf('%s already exists. Use the --replace option to replace it with Nexus %s.', $target, NexusLibrary::VERSION));
     }
@@ -313,13 +309,6 @@ class NexusLibraryInstaller {
    */
   protected function exists(string $path): bool {
     return file_exists($path) || is_link($path);
-  }
-
-  /**
-   * Checks whether PHP can decompress the archive.
-   */
-  protected function hasZlib(): bool {
-    return extension_loaded('zlib');
   }
 
 }

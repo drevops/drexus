@@ -50,7 +50,7 @@
           showError(
             element,
             Drupal.t(
-              'The Nexus library is not installed. Run "drush drexus:install-library", or see the status report.',
+              'The Nexus library is not installed. Run "drush drexus:install-library" or "vendor/bin/dr drexus:install-library", or see the status report.',
             ),
           );
           return;

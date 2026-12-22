@@ -17,11 +17,5 @@
     },
     "require": {
         "php": ">=8.3"
-    },
-    "conflict": {
-        "drush/drush": "<13.7"
-    },
-    "suggest": {
-        "drush/drush": "Installs the Nexus library with the drexus:install-library command."
     }
 }

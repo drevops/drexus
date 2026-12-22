@@ -52,7 +52,7 @@ drush pm:install drexus
 
 ## Post-installation
 
-1. Install the Nexus library with `drush drexus:install-library`, or with Composer when your site deploys from `composer.lock`. [Install the Nexus library](#install-the-nexus-library) describes both.
+1. Install the Nexus library with `drush drexus:install-library` or `vendor/bin/dr drexus:install-library`. Use Composer instead when your site deploys from `composer.lock`. [Install the Nexus library](#install-the-nexus-library) describes both.
 2. Grant the **View the content model diagram** permission to the roles that need the diagram, at `/admin/people/permissions`.
 3. Open **Reports > Content model** at `/admin/reports/nexus`.
 
@@ -73,7 +73,13 @@ The command installs Nexus 1.2.0, the release that this version of Drexus pins. 
 drush drexus:install-library
 ```
 
-The command needs Drush 13.7 or later. On Drush 15, which runs commands through Drupal core's `dr`, run `vendor/bin/dr drexus:install-library`.
+Drush has this command in version 13.7 and later releases of Drush 13. With any other Drush version, or with no Drush, use `dr`, the command-line tool in Drupal core:
+
+```bash
+vendor/bin/dr drexus:install-library
+```
+
+Both tools take the same option.
 
 When `libraries/nexus` already exists, the command stops and leaves it as it is. To replace the whole directory, add the `--replace` option, then rebuild the caches so browsers load the new files:
 
@@ -84,7 +90,9 @@ drush cache:rebuild
 
 When the command fails, it prints the reason, exits with an error code and keeps the existing library.
 
-Run Drush as a system user that can write to `libraries`, or to the docroot when `libraries` doesn't exist yet. That system user owns the new files, so check that your web server can read them.
+In a script that runs on every deploy, always pass `--replace`, because the command exits with an error when the library exists. The option is safe to repeat: the old library stays when a replacement fails.
+
+Run the command as a system user that can write to `libraries`, or to the docroot when `libraries` doesn't exist yet. That system user owns the new files, so check that your web server can read them.
 
 #### Install with Composer
 

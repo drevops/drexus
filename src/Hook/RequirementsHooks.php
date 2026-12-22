@@ -53,14 +53,15 @@ class RequirementsHooks {
   protected function libraryStatus(): array {
     $directory = $this->root . '/' . NexusLibrary::DIRECTORY;
     $missing = array_filter(NexusLibrary::FILES, fn(string $file): bool => !is_file($directory . '/' . $file));
-    $command = 'drush ' . InstallLibraryCommand::NAME . (file_exists($directory) ? ' --replace' : '');
+    $command = InstallLibraryCommand::NAME . (file_exists($directory) ? ' --replace' : '');
 
     if ($missing !== []) {
       return [
         'value' => count($missing) === count(NexusLibrary::FILES) ? $this->t('Not installed') : $this->t('Incomplete'),
-        'description' => $this->t('The content model diagram needs these missing files: %files. Run %command, or extract a <a href=":url">Nexus release</a> archive into the %dir directory.', [
+        'description' => $this->t('The content model diagram needs these missing files: %files. Run %drush or %dr, or extract a <a href=":url">Nexus release</a> archive into the %dir directory.', [
           '%files' => implode(', ', array_map(static fn(string $file): string => '/' . NexusLibrary::DIRECTORY . '/' . $file, $missing)),
-          '%command' => $command,
+          '%drush' => 'drush ' . $command,
+          '%dr' => 'vendor/bin/dr ' . $command,
           '%dir' => '/' . NexusLibrary::DIRECTORY,
           ':url' => 'https://github.com/drevops/nexus/releases',
         ]),
@@ -80,8 +81,9 @@ class RequirementsHooks {
     if ($this->isUnsupported($version)) {
       return [
         'value' => $version,
-        'description' => $this->t('Drexus supports Nexus %minimum or later. Run %command, or replace the %dir directory with a newer <a href=":url">Nexus release</a>.', [
-          '%command' => $command,
+        'description' => $this->t('Drexus supports Nexus %minimum or later. Run %drush or %dr, or replace the %dir directory with a newer <a href=":url">Nexus release</a>.', [
+          '%drush' => 'drush ' . $command,
+          '%dr' => 'vendor/bin/dr ' . $command,
           '%minimum' => NexusLibrary::MINIMUM_VERSION,
           '%dir' => '/' . NexusLibrary::DIRECTORY,
           ':url' => 'https://github.com/drevops/nexus/releases',

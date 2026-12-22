@@ -290,24 +290,6 @@ class NexusLibraryInstallerUnitTest extends UnitTestCase {
   }
 
   /**
-   * Tests PHP without the zlib extension.
-   */
-  public function testNoZlib(): void {
-    $installer = new class($this->drupalRoot, $this->client([])) extends NexusLibraryInstaller {
-
-      /**
-       * {@inheritdoc}
-       */
-      protected function hasZlib(): bool {
-        return FALSE;
-      }
-
-    };
-
-    $this->assertFailure('PHP needs the zlib extension', $installer);
-  }
-
-  /**
    * Tests that a full disk keeps the existing library.
    */
   public function testWriteFailure(): void {

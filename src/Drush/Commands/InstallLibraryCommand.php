@@ -9,10 +9,9 @@ use Drupal\drexus\Command\InstallLibraryCommand as CoreInstallLibraryCommand;
 use Symfony\Component\Console\Attribute\AsCommand;
 
 /**
- * Makes the command available in Drush 13 and 14.
+ * Makes the command available in Drush 13.7 and later releases of Drush 13.
  *
- * These versions search only this namespace, and PHP attributes are not
- * inherited.
+ * Drush 13 searches only this namespace, and PHP attributes are not inherited.
  */
 #[AsCommand(name: self::NAME, description: self::DESCRIPTION)]
 final class InstallLibraryCommand extends CoreInstallLibraryCommand {
