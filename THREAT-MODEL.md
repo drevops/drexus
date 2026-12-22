@@ -44,7 +44,7 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
   - I3 The controller reads only config names under the content model prefixes and takes no request input. It sends only the keys listed for each prefix. Enforced: `src/Controller/DiagramController.php` `DiagramController::KEYS`, `DiagramController::modelConfig()`. For a supported theme, it also sends a constant list of dark mode classes, and no theme name. Enforced: `src/Controller/DiagramController.php` `DiagramController::DARK_MODE_CLASSES`.
   - I4 Config reaches the page only as `drupalSettings`, which core encodes as JSON. Enforced: `src/Controller/DiagramController.php` `DiagramController::diagram()`.
   - I5 The behavior writes its own messages with `textContent`. Enforced: `js/drexus.js` `Drupal.behaviors.drexus`.
-- sinks: `Nexus.mount()` with the config, and the element's `textContent`
+- sinks: `Nexus.mount()` with the config, and the element's `textContent`. Without a `theme` option, Nexus picks one from the `nexusTheme` browser storage key or the system theme
 
 ### S2 Status report requirement
 - paths: `src/Hook/**`
