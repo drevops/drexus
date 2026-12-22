@@ -88,11 +88,11 @@ drush drexus:install-library --replace
 drush cache:rebuild
 ```
 
-When the command fails, it prints the reason, exits with an error code and keeps the existing library.
+When the installation fails, the command prints the reason, exits with an error code and keeps the existing library. If the existing library can't be moved back into place, the message names the directory that holds it. A warning after a successful installation names temporary files that you need to delete by hand.
 
 In a script that runs on every deploy, always pass `--replace`, because the command exits with an error when the library exists. The option is safe to repeat: the old library stays when a replacement fails.
 
-Run the command as a system user that can write to `libraries`, or to the docroot when `libraries` doesn't exist yet. That system user owns the new files, so check that your web server can read them.
+Run the command as a system user that can write to `libraries`, or to the docroot when `libraries` doesn't exist yet. That system user owns the new files, and every other user can read them.
 
 #### Install with Composer
 

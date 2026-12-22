@@ -44,7 +44,7 @@ class InstallLibraryCommand {
     $io = new SymfonyStyle($input, $output);
 
     try {
-      $this->installer->install($replace);
+      $leftover = $this->installer->install($replace);
     }
     catch (NexusLibraryException $exception) {
       $io->error(OutputFormatter::escape($exception->getMessage()));
@@ -53,6 +53,10 @@ class InstallLibraryCommand {
     }
 
     $io->success(sprintf('Installed Nexus %s into %s.', NexusLibrary::VERSION, NexusLibrary::DIRECTORY));
+
+    if ($leftover !== NULL) {
+      $io->warning(OutputFormatter::escape(sprintf('%s could not be deleted. It holds temporary files and, after a replacement, the previous library. Delete it by hand.', $leftover)));
+    }
 
     return Command::SUCCESS;
   }

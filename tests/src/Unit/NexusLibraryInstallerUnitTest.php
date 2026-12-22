@@ -68,14 +68,16 @@ class NexusLibraryInstallerUnitTest extends UnitTestCase {
    * Tests a site that has no library.
    */
   public function testInstall(): void {
-    $this->installer(static::release([['docs/', '', '5'], ['docs/README.md', 'Docs']]))->install();
+    $this->assertNull($this->installer(static::release([['docs/', '', '5'], ['docs/README.md', 'Docs']]))->install());
 
     $this->assertLibrary('new script');
     $this->assertStringEqualsFile($this->drupalRoot . '/libraries/nexus/docs/README.md', 'Docs');
     $this->assertCount(1, $this->requests);
     $this->assertSame(NexusLibrary::ARCHIVE_URL, (string) $this->requests[0]['request']->getUri());
     $this->assertSame(['https'], $this->requests[0]['options']['allow_redirects']['protocols']);
-    $this->assertGreaterThan(0, $this->requests[0]['options']['timeout']);
+    $this->assertSame(120, $this->requests[0]['options']['timeout']);
+    $this->assertSame(10, $this->requests[0]['options']['connect_timeout']);
+    $this->assertFalse($this->requests[0]['options']['decode_content']);
   }
 
   /**
@@ -221,25 +223,46 @@ class NexusLibraryInstallerUnitTest extends UnitTestCase {
     return [
       'not gzip' => ['text', 'not a gzip file'],
       'expands too far' => [(string) gzencode(str_repeat("\0", 20 * 1024 * 1024 + 1)), 'expands to more than 20971520 bytes'],
-      'not tar' => [(string) gzencode(str_repeat('text', 200)), 'cannot be used'],
-      'truncated' => [(string) gzencode(substr((string) gzdecode(static::release([['big', str_repeat('a', 2048)]])), 0, -2048)), 'cannot be used'],
+      'not tar' => [(string) gzencode(str_repeat('text', 200)), 'not a complete tar file'],
+      'truncated' => [(string) gzencode(substr((string) gzdecode(static::release([['big.txt', str_repeat('a', 2048)]])), 0, -2048)), 'invalid size'],
+      'no end marker' => [(string) gzencode(substr((string) gzdecode(static::release()), 0, -1024)), 'not a complete tar file'],
+      'nested gzip' => [(string) gzencode(static::release()), 'not a complete tar file'],
+      'negative size' => [static::release([['dist/a.js', '', '0', '', str_repeat("\xff", 10) . "\xfe\x00"]]), 'invalid size'],
+      'base-256 size' => [static::release([['dist/a.js', '', '0', '', "\x80" . str_repeat("\0", 6) . "\x7f\xff\xff\xff\xff"]]), 'invalid size'],
+      'size past the end' => [static::release([['dist/a.js', 'x', '0', '', '77777777777']]), 'invalid size'],
+      'directory with a size' => [static::release([['docs/', 'x', '5']]), 'invalid size'],
       'no entries' => [static::archive([]), 'It has no dist/nexus'],
       'missing stylesheet' => [static::archive([['dist/nexus.js']]), 'It has no dist/nexus.css file.'],
       'extra top directory' => [static::archive([['nexus/dist/nexus.js'], ['nexus/dist/nexus.css']]), 'It has no dist/nexus'],
-      'parent directory' => [static::release([['../../../escaped', 'x']]), 'cannot be used'],
-      'nested parent directory' => [static::release([['dist/../../../../escaped', 'x']]), 'cannot be used'],
+      'parent directory' => [static::release([['../../../escaped.js', 'x']]), 'unsafe path'],
+      'nested parent directory' => [static::release([['dist/../../../../escaped.js', 'x']]), 'unsafe path'],
       'parent directory at the end' => [static::release([['dist/..', '', '5']]), 'unsafe path'],
-      'current directory' => [static::release([['./escaped', 'x']]), 'unsafe path'],
-      'absolute path' => [static::release([['/escaped', 'x']]), 'unsafe path'],
-      'backslash' => [static::release([['dist\\escaped', 'x']]), 'unsafe path'],
-      'stream wrapper' => [static::release([['phar://escaped', 'x']]), 'cannot be used'],
-      'drive letter' => [static::release([['C:escaped', 'x']]), 'unsafe path'],
-      'control character' => [static::release([["dist/\x1b[31m", 'x']]), 'unsafe path'],
+      'current directory' => [static::release([['./escaped.js', 'x']]), 'unsafe path'],
+      'absolute path' => [static::release([['/escaped.js', 'x']]), 'unsafe path'],
+      'backslash' => [static::release([['dist\\escaped.js', 'x']]), 'unsafe path'],
+      'stream wrapper' => [static::release([['phar://escaped.js', 'x']]), 'unsafe path'],
+      'drive letter' => [static::release([['C:escaped.js', 'x']]), 'unsafe path'],
+      'control character' => [static::release([["a\x1b[31m/../../x.js", 'x']]), 'The entry "a\u001b[31m\/..\/..\/x.js" has an unsafe path.'],
+      'invalid UTF-8' => [static::release([["dist/\xff.js", 'x']]), 'The entry "dist\/\ufffd.js" has an unsafe path.'],
+      'dotfile' => [static::release([['.htaccess', 'x']]), 'unsafe path'],
+      'file in a hidden directory' => [static::release([['.git/a.js', 'x']]), 'unsafe path'],
+      'PHP file' => [static::release([['dist/x.php', 'x']]), 'file type that is not allowed'],
+      'PHP file in upper case' => [static::release([['dist/x.PHP', 'x']]), 'file type that is not allowed'],
+      'file with no extension' => [static::release([['LICENSE', 'x']]), 'file type that is not allowed'],
       'symbolic link' => [static::release([['dist/link', '', '2', '../../../..']]), 'not a file or a directory'],
       'hard link' => [static::release([['dist/link', '', '1', 'dist/nexus.js']]), 'not a file or a directory'],
       'device' => [static::release([['dist/device', '', '3']]), 'not a file or a directory'],
-      'too many entries' => [static::release(array_fill(0, 1000, ['file'])), 'more than 1000 entries'],
+      'too many entries' => [static::release(array_fill(0, 1000, ['file.txt'])), 'more than 1000 entries'],
     ];
+  }
+
+  /**
+   * Tests a path that continues in the prefix field of the header.
+   */
+  public function testLongPath(): void {
+    $archive = (string) gzencode(substr_replace((string) gzdecode(static::release()), '../..', 345, 5));
+
+    $this->assertFailure('is too long', $this->installer($archive));
   }
 
   /**
@@ -311,9 +334,31 @@ class NexusLibraryInstallerUnitTest extends UnitTestCase {
   }
 
   /**
-   * Tests that temporary files that cannot be deleted are reported.
+   * Tests that an error other than an exception still triggers the cleanup.
+   */
+  public function testErrorCleanup(): void {
+    $this->createLibrary();
+    $filesystem = new class() extends Filesystem {
+
+      /**
+       * {@inheritdoc}
+       */
+      public function dumpFile(string $filename, $content): void {
+        throw new \TypeError('Wrong type.');
+      }
+
+    };
+
+    $this->assertFailure('Wrong type.', $this->installer(static::release(), $filesystem), TRUE);
+
+    $this->assertLibrary('old script');
+  }
+
+  /**
+   * Tests temporary files that cannot be deleted.
    */
   public function testCleanupFailure(): void {
+    $this->createLibrary();
     $filesystem = new class() extends Filesystem {
 
       /**
@@ -328,9 +373,86 @@ class NexusLibraryInstallerUnitTest extends UnitTestCase {
 
     };
 
-    $this->assertFailure('could not be deleted. Delete it by hand.', $this->installer(static::release(), $filesystem));
+    $leftover = $this->installer(static::release(), $filesystem)->install(TRUE);
 
+    $this->assertNotNull($leftover);
+    $this->assertStringEqualsFile($leftover . '/old/dist/nexus.js', 'old script');
     $this->assertStringEqualsFile($this->drupalRoot . '/libraries/nexus/dist/nexus.js', 'new script');
+
+    $this->assertFailure('could not be deleted. Delete it by hand.', $this->installer(static::archive([]), $filesystem), TRUE);
+  }
+
+  /**
+   * Tests a library that another process adds during the download.
+   */
+  public function testLibraryAppearsDuringDownload(): void {
+    $archive = static::release();
+    $library = $this->drupalRoot . '/libraries/nexus';
+    $client = $this->client([
+      static function () use ($archive, $library): Response {
+        mkdir($library);
+        file_put_contents($library . '/other.txt', 'other');
+
+        return new Response(200, [], $archive);
+      },
+    ]);
+
+    $this->assertFailure('already exists', new NexusLibraryInstaller($this->drupalRoot, $client, digest: hash('sha256', $archive)));
+
+    $this->assertStringEqualsFile($library . '/other.txt', 'other');
+    $this->assertSame(['.', '..', 'nexus'], scandir($this->drupalRoot . '/libraries'));
+  }
+
+  /**
+   * Tests that file modes ignore the archive and the umask.
+   */
+  public function testModes(): void {
+    rmdir($this->drupalRoot . '/libraries');
+    $archive = static::release([['docs/', '', '5', '', NULL, '0000700'], ['docs/a.md', 'x', '0', '', NULL, '0006777']]);
+
+    $installer = new class($this->drupalRoot, $this->client([new Response(200, [], $archive)]), new Filesystem(), hash('sha256', $archive)) extends NexusLibraryInstaller {
+
+      /**
+       * The mode of the temporary directory before the move.
+       */
+      public ?int $stagingMode = NULL;
+
+      /**
+       * {@inheritdoc}
+       */
+      protected function move(string $source, string $target): bool {
+        $this->stagingMode ??= fileperms(dirname($source)) & 07777;
+
+        return parent::move($source, $target);
+      }
+
+    };
+
+    $umask = umask(0077);
+
+    try {
+      $installer->install();
+    }
+    finally {
+      umask($umask);
+    }
+
+    $this->assertSame(0700, $installer->stagingMode);
+
+    $modes = ['' => 0755, '/nexus' => 0755, '/nexus/docs' => 0755, '/nexus/dist' => 0755, '/nexus/docs/a.md' => 0644, '/nexus/dist/nexus.js' => 0644];
+
+    foreach ($modes as $path => $mode) {
+      $this->assertSame($mode, fileperms($this->drupalRoot . '/libraries' . $path) & 07777, $path);
+    }
+  }
+
+  /**
+   * Tests that messages hold no control characters.
+   */
+  public function testMessageControlCharacters(): void {
+    $client = $this->client([new ConnectException("Failed \x1b[31m\x07\xc2\x9b\xff", new Request('GET', NexusLibrary::ARCHIVE_URL))]);
+
+    $this->assertFailure('Failed ?[31m???', new NexusLibraryInstaller($this->drupalRoot, $client));
   }
 
   /**

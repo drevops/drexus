@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\drexus;
 
-use Drupal\Core\Archiver\ArchiveTar;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Utils;
-use Symfony\Component\Filesystem\Exception\IOException;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
@@ -57,15 +55,19 @@ class NexusLibraryInstaller {
    * @param bool $replace
    *   Whether to replace an existing library.
    *
+   * @return string|null
+   *   The temporary directory that could not be deleted after the installation,
+   *   or NULL when no temporary files are left.
+   *
    * @throws \Drupal\drexus\NexusLibraryException
-   *   When the library was not installed, or when temporary files are left.
+   *   When the library was not installed.
    */
-  public function install(bool $replace = FALSE): void {
+  public function install(bool $replace = FALSE): ?string {
     $target = $this->root . '/' . NexusLibrary::DIRECTORY;
     $libraries = dirname($target);
 
     if (!$replace && $this->exists($target)) {
-      throw new NexusLibraryException(sprintf('%s already exists. Use the --replace option to replace it with Nexus %s.', $target, NexusLibrary::VERSION));
+      throw $this->existsException($target);
     }
 
     $has_libraries = $this->exists($libraries);
@@ -78,38 +80,62 @@ class NexusLibraryInstaller {
     $archive = $this->download();
     $staging = $libraries . '/.nexus-' . bin2hex(random_bytes(8));
     $backup = $staging . '/old';
-    $problems = [];
+    $problem = NULL;
+    $leftover = NULL;
 
     try {
-      $this->filesystem->mkdir($libraries);
+      if (!$has_libraries) {
+        $this->filesystem->mkdir($libraries);
+        $this->filesystem->chmod($libraries, 0755);
+      }
+
       // Keep the web server out of the files until they are complete.
       $this->filesystem->mkdir($staging, 0700);
-      $this->swap($this->extract($archive, $staging), $target, $backup);
+      $this->swap($this->extract($archive, $staging), $target, $backup, $replace);
     }
-    catch (NexusLibraryException | IOException $exception) {
-      $problems[] = $exception->getMessage();
+    catch (\Throwable $throwable) {
+      $problem = $throwable->getMessage();
     }
-
-    if ($this->exists($backup) && !$this->exists($target)) {
-      $problems[] = sprintf('The previous library could not be moved back. Move it from %s to %s.', $backup, $target);
-    }
-    else {
-      try {
-        $this->filesystem->remove($staging);
+    finally {
+      // After a failure, the backup is the only copy of the old library.
+      if ($problem !== NULL && $this->exists($backup)) {
+        $problem .= sprintf(' The previous library could not be moved back. Move it from %s to %s.', $backup, $target);
       }
-      catch (IOException) {
-        $problems[] = sprintf('%s could not be deleted. Delete it by hand.', $staging);
+      else {
+        $leftover = $this->cleanUp($staging);
       }
     }
 
-    if ($problems !== []) {
-      if (!$has_libraries) {
-        // Fails, as it should, when the directory is not empty.
-        @rmdir($libraries);
-      }
-
-      throw new NexusLibraryException(implode(' ', $problems));
+    if ($problem === NULL) {
+      return $leftover;
     }
+
+    if (!$has_libraries) {
+      // Fails, as it should, when the directory is not empty.
+      @rmdir($libraries);
+    }
+
+    throw new NexusLibraryException($problem . ($leftover === NULL ? '' : sprintf(' %s could not be deleted. Delete it by hand.', $leftover)));
+  }
+
+  /**
+   * Deletes the temporary directory.
+   *
+   * @param string $staging
+   *   The temporary directory.
+   *
+   * @return string|null
+   *   The directory when it could not be deleted, or NULL.
+   */
+  protected function cleanUp(string $staging): ?string {
+    try {
+      $this->filesystem->remove($staging);
+    }
+    catch (\Throwable) {
+      return $staging;
+    }
+
+    return NULL;
   }
 
   /**
@@ -202,68 +228,105 @@ class NexusLibraryInstaller {
       throw new NexusLibraryException(sprintf('The Nexus archive is not a gzip file, or it expands to more than %d bytes.', self::MAX_EXPANDED_SIZE));
     }
 
-    $path = $staging . '/nexus.tar';
+    // Every entry is checked before the first one is written.
+    $entries = $this->readEntries($tar);
     $directory = $staging . '/new';
-    $this->filesystem->dumpFile($path, $tar);
+    $files = [];
     $this->filesystem->mkdir($directory);
 
-    try {
-      $reader = new ArchiveTar($path);
-      $entries = $reader->listContent();
-      $problem = is_array($entries) ? $this->entriesProblem($entries) : 'It could not be read.';
+    foreach ($entries as $name => $content) {
+      $path = $directory . '/' . $name;
 
-      // Entries are checked before the first one is written.
-      if ($problem === NULL && !$reader->extract($directory, FALSE, FALSE)) {
-        $problem = 'It could not be extracted.';
+      if ($content === NULL) {
+        $this->filesystem->mkdir($path);
+
+        continue;
       }
-    }
-    catch (\Exception $exception) {
-      $problem = $exception->getMessage();
+
+      $this->filesystem->dumpFile($path, $content);
+      $files[] = $path;
     }
 
-    foreach ($problem === NULL ? NexusLibrary::FILES : [] as $file) {
-      if (!is_file($directory . '/' . $file)) {
-        $problem = sprintf('It has no %s file.', $file);
-      }
-    }
-
-    if ($problem !== NULL) {
-      throw new NexusLibraryException('The Nexus archive cannot be used. ' . $problem);
-    }
+    // Ignore the modes in the archive and the umask.
+    $this->filesystem->chmod($directory, 0755, recursive: TRUE);
+    $this->filesystem->chmod($files, 0644);
 
     return $directory;
   }
 
   /**
-   * Finds the reason to reject the entries of an archive.
+   * Reads and checks the entries of a tar archive.
    *
-   * @param array<int, array<string, mixed>> $entries
-   *   The entries, as ArchiveTar::listContent() returns them.
+   * The tar libraries for PHP decompress a nested archive without a limit and
+   * trust the size in an entry's header, so the headers are read here.
    *
-   * @return string|null
-   *   The reason, or NULL when every entry is safe to extract.
+   * @param string $tar
+   *   The decompressed archive.
+   *
+   * @return array<string, string|null>
+   *   The content of each file, or NULL for a directory, keyed by path.
    */
-  protected function entriesProblem(array $entries): ?string {
-    if (count($entries) > self::MAX_ENTRIES) {
-      return sprintf('It has more than %d entries.', self::MAX_ENTRIES);
-    }
+  protected function readEntries(string $tar): array {
+    $entries = [];
+    $count = 0;
+    $offset = 0;
 
-    foreach ($entries as $entry) {
-      $name = $entry['filename'];
-
-      // An empty type is a file in the oldest tar format.
-      if (!in_array($entry['typeflag'], ['', '0', '5'], TRUE)) {
-        return sprintf('The entry %s is not a file or a directory.', json_encode($name));
+    while (($header = substr($tar, $offset, 512)) !== str_repeat("\0", 512)) {
+      // A header holds the path at byte 0, the size at 124, the type at 156,
+      // the format at 257 and the start of a long path at 345.
+      if (strlen($header) < 512 || substr($header, 257, 5) !== 'ustar') {
+        throw $this->archiveException('It is not a complete tar file.');
       }
 
-      $segments = explode('/', preg_replace('#/$#D', '', $name) ?? '');
+      if (++$count > self::MAX_ENTRIES) {
+        throw $this->archiveException(sprintf('It has more than %d entries.', self::MAX_ENTRIES));
+      }
 
-      if (array_intersect($segments, ['', '.', '..']) !== [] || preg_match('/[\\\\:\x00-\x1f\x7f]/', $name) !== 0) {
-        return sprintf('The entry %s has an unsafe path.', json_encode($name));
+      $name = rtrim(substr($header, 0, 100), "\0");
+      // Escapes control characters and any byte outside ASCII.
+      $label = json_encode($name, JSON_INVALID_UTF8_SUBSTITUTE);
+      $is_directory = $header[156] === '5';
+
+      if (!$is_directory && $header[156] !== '0' && $header[156] !== "\0") {
+        throw $this->archiveException(sprintf('The entry %s is not a file or a directory.', $label));
+      }
+
+      if (trim(substr($header, 345, 155), "\0") !== '') {
+        throw $this->archiveException(sprintf('The path of the entry %s is too long.', $label));
+      }
+
+      // No part of a path can start with a dot.
+      if (preg_match('#^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*' . ($is_directory ? '/?' : '') . '$#D', $name) !== 1) {
+        throw $this->archiveException(sprintf('The entry %s has an unsafe path.', $label));
+      }
+
+      if (!$is_directory && !in_array(pathinfo($name, PATHINFO_EXTENSION), NexusLibrary::EXTENSIONS, TRUE)) {
+        throw $this->archiveException(sprintf('The entry %s has a file type that is not allowed.', $label));
+      }
+
+      // Other formats of the size field can hold a negative number.
+      if (preg_match('/^[0-7]{11}[\0 ]$/D', substr($header, 124, 12)) !== 1) {
+        throw $this->archiveException(sprintf('The entry %s has an invalid size.', $label));
+      }
+
+      $size = (int) octdec(substr($header, 124, 11));
+      $offset += 512;
+
+      if ($size > strlen($tar) - $offset || ($is_directory && $size !== 0)) {
+        throw $this->archiveException(sprintf('The entry %s has an invalid size.', $label));
+      }
+
+      $entries[rtrim($name, '/')] = $is_directory ? NULL : substr($tar, $offset, $size);
+      $offset += (int) ceil($size / 512) * 512;
+    }
+
+    foreach (NexusLibrary::FILES as $file) {
+      if (!isset($entries[$file])) {
+        throw $this->archiveException(sprintf('It has no %s file.', $file));
       }
     }
 
-    return NULL;
+    return $entries;
   }
 
   /**
@@ -275,9 +338,16 @@ class NexusLibraryInstaller {
    *   The library directory.
    * @param string $backup
    *   The path that the existing library is moved to.
+   * @param bool $replace
+   *   Whether to replace an existing library.
    */
-  protected function swap(string $source, string $target, string $backup): void {
+  protected function swap(string $source, string $target, string $backup, bool $replace): void {
     $replaced = $this->exists($target);
+
+    // The library can appear during the download.
+    if ($replaced && !$replace) {
+      throw $this->existsException($target);
+    }
 
     if ($replaced && !$this->move($target, $backup)) {
       throw new NexusLibraryException(sprintf('%s could not be moved, so it was not replaced.', $target));
@@ -309,6 +379,20 @@ class NexusLibraryInstaller {
    */
   protected function exists(string $path): bool {
     return file_exists($path) || is_link($path);
+  }
+
+  /**
+   * Creates the exception for a library that is already there.
+   */
+  protected function existsException(string $target): NexusLibraryException {
+    return new NexusLibraryException(sprintf('%s already exists. Use the --replace option to replace it with Nexus %s.', $target, NexusLibrary::VERSION));
+  }
+
+  /**
+   * Creates the exception for an archive that cannot be used.
+   */
+  protected function archiveException(string $problem): NexusLibraryException {
+    return new NexusLibraryException('The Nexus archive cannot be used. ' . $problem);
   }
 
 }

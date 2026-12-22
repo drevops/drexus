@@ -24,15 +24,16 @@ trait NexusArchiveTrait {
   /**
    * Builds a gzip-compressed tar archive.
    *
-   * @param array<int, array{0: string, 1?: string, 2?: string, 3?: string}> $entries
-   *   The name, content, type and link target of each entry.
+   * @param array<int, array{0: string, 1?: string, 2?: string, 3?: string, 4?: string|null, 5?: string}> $entries
+   *   The name, content, type, link target, 12-byte size field and mode of each
+   *   entry.
    */
   protected static function archive(array $entries): string {
     $tar = '';
 
     foreach ($entries as $entry) {
-      [$name, $content, $type, $link] = $entry + ['', '', '0', ''];
-      $header = pack('a100a8a8a8a12a12a8a1a100a6a2a32a32a8a8a155a12', $name, '0000644', '0000000', '0000000', sprintf('%011o', strlen($content)), '00000000000', '        ', $type, $link, 'ustar', '00', '', '', '', '', '', '');
+      [$name, $content, $type, $link, $size, $mode] = $entry + ['', '', '0', '', NULL, '0000644'];
+      $header = pack('a100a8a8a8a12a12a8a1a100a6a2a32a32a8a8a155a12', $name, $mode, '0000000', '0000000', $size ?? sprintf('%011o', strlen($content)), '00000000000', '        ', $type, $link, 'ustar', '00', '', '', '', '', '', '');
       $checksum = sprintf("%06o\0 ", array_sum(array_map(ord(...), str_split($header))));
       $tar .= substr_replace($header, $checksum, 148, 8) . $content . str_repeat("\0", (512 - strlen($content) % 512) % 512);
     }
@@ -43,7 +44,7 @@ trait NexusArchiveTrait {
   /**
    * Builds an archive with the files that Drexus needs.
    *
-   * @param array<int, array{0: string, 1?: string, 2?: string, 3?: string}> $extra
+   * @param array<int, array{0: string, 1?: string, 2?: string, 3?: string, 4?: string|null, 5?: string}> $extra
    *   More entries.
    */
   protected static function release(array $extra = []): string {

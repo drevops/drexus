@@ -57,6 +57,20 @@ class InstallLibraryCommandKernelTest extends KernelTestBase {
   }
 
   /**
+   * Tests the warning about temporary files after an installation.
+   */
+  public function testLeftover(): void {
+    $installer = $this->createMock(NexusLibraryInstaller::class);
+    $installer->expects($this->once())->method('install')->with(TRUE)->willReturn('/libraries/.nexus-1');
+
+    $tester = $this->tester(new InstallLibraryCommand($installer));
+
+    $this->assertSame(Command::SUCCESS, $tester->execute(['--replace' => TRUE]));
+    $this->assertStringContainsString('Installed Nexus', $tester->getDisplay());
+    $this->assertStringContainsString('/libraries/.nexus-1 could not be deleted', $tester->getDisplay());
+  }
+
+  /**
    * Tests that the command uses the HTTP client of the site.
    */
   public function testContainer(): void {

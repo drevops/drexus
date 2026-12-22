@@ -91,7 +91,6 @@ testmode
 trycloudflare
 twigcs
 twigcsfixer
-typeflag
 updatedb
 ustar
 vfsstream

@@ -39,4 +39,9 @@ final class NexusLibrary {
    */
   public const array FILES = ['dist/nexus.js', 'dist/nexus.css'];
 
+  /**
+   * The extensions of the files that the release archive can hold.
+   */
+  public const array EXTENSIONS = ['css', 'html', 'js', 'json', 'md', 'png', 'svg', 'txt'];
+
 }
