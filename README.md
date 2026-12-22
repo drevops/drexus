@@ -54,7 +54,7 @@ drush pm:install drexus
 2. Grant the **View the content model diagram** permission to the roles that need the diagram, at `/admin/people/permissions`.
 3. Open **Reports > Content model** at `/admin/reports/nexus`.
 
-Drexus has no settings page. Check the library at **Reports > Status report**, at `/admin/reports/status`. It warns when `nexus.js` or `nexus.css` is missing or Nexus is older than 1.2.0. Nexus 1.2.0 doesn't state its version, so the report shows **Installed, version unknown** for it.
+Drexus has no settings page. Check the library at **Reports > Status report**, at `/admin/reports/status`. It warns when `nexus.js` or `nexus.css` is missing, or when `dist/version.txt` states a version older than 1.2.0. Nexus releases up to 1.2.0 don't ship that file, so the report shows **Installed, version unknown** for them.
 
 ### Install the Nexus library
 
