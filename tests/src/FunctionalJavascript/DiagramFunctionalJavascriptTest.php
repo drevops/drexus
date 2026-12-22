@@ -38,6 +38,22 @@ class DiagramFunctionalJavascriptTest extends DrexusFunctionalJavascriptTestBase
   }
 
   /**
+   * Tests that Nexus draws the config sync directory.
+   */
+  public function testSyncSource(): void {
+    $this->config('system.site')->set('name', 'Drexus test site')->save();
+    $this->container->get('config.storage.sync')->write('node.type.event', ['name' => 'Event']);
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model']));
+
+    $this->drupalGet('admin/reports/nexus');
+    $this->clickLink('Sync');
+
+    $this->assertJsCondition('document.querySelector("[data-drexus-diagram]").shadowRoot?.querySelector("#diagram-title")?.value === "Sync: Drexus test site"', 20000);
+    $this->assertSession()->pageTextContains('not the live content model');
+    $this->createAutoScreenshot();
+  }
+
+  /**
    * Tests that Nexus draws the annotations of a module as text.
    */
   public function testAnnotations(): void {

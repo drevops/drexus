@@ -17,7 +17,8 @@ declare(strict_types=1);
  *
  * Annotations show the parts of a site that its config leaves out, such as
  * domain events, external APIs, integration callbacks and computed fields. The
- * hook runs each time the page at /admin/reports/nexus is built.
+ * hook runs each time the page at /admin/reports/nexus draws a diagram, from
+ * the active config or from the config sync directory.
  *
  * The array has the shape of a Nexus annotation overlay. An entity's id is its
  * entity type and bundle, such as 'node.article'. A field's id is 'field:', the
@@ -39,7 +40,7 @@ declare(strict_types=1);
  *
  * @param array $annotations
  *   The annotations, with these keys. Any other key is ignored, including the
- *   'title' of an overlay: the diagram's title is always the site name.
+ *   'title' of an overlay: Drexus sets the diagram's title.
  *   - nodes: A list of nodes, each with these keys:
  *     - id: The id of the node. It must differ from every other id in the
  *       diagram, so prefix it with the module name.

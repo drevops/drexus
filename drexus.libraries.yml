@@ -7,10 +7,12 @@ nexus:
   js:
     /libraries/nexus/dist/nexus.js: { minified: true, preprocess: false }
 
-diagram:
+page:
   css:
     component:
       css/drexus.css: {}
+
+diagram:
   js:
     js/drexus.js: {}
   dependencies:

@@ -41,6 +41,12 @@ class DiagramFunctionalTest extends BrowserTestBase {
       $this->drupalLogin($account);
     }
 
+    $this->container->get('config.storage.sync')->write('node.type.event', ['name' => 'Event']);
+
+    $this->drupalGet('admin/reports/nexus', ['query' => ['source' => 'sync']]);
+    $this->assertSession()->statusCodeEquals($expected_status);
+    $this->assertSession()->elementsCount('css', '[data-drexus-diagram]', $expected_status === 200 ? 1 : 0);
+
     $this->drupalGet('admin/reports/nexus');
 
     $this->assertSession()->statusCodeEquals($expected_status);
@@ -83,6 +89,40 @@ class DiagramFunctionalTest extends BrowserTestBase {
     $this->assertArrayNotHasKey('system.site', $settings['drexus']['config']);
     // Stark is not a supported admin theme, so Nexus picks its own theme.
     $this->assertArrayNotHasKey('darkModeClasses', $settings['drexus']);
+  }
+
+  /**
+   * Tests switching between the config sources.
+   */
+  public function testSourceSwitch(): void {
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model']));
+
+    $this->drupalGet('admin/reports/nexus');
+    $this->assertSession()->elementTextEquals('css', '.drexus-source a[aria-current="page"]', 'Active');
+    $this->assertSession()->pageTextContains('This is the active config');
+
+    $this->clickLink('Sync');
+    $this->assertSession()->statusCodeEquals(200);
+    $this->assertSession()->elementTextEquals('css', '.drexus-source a[aria-current="page"]', 'Sync');
+    $this->assertSession()->pageTextContains('has no content model config');
+    $this->assertSession()->elementNotExists('css', '[data-drexus-diagram]');
+    $this->assertSession()->responseNotContains('libraries/nexus/dist/nexus.js');
+
+    $this->container->get('config.storage.sync')->write('node.type.event', ['uuid' => 'a1b2', 'name' => 'Event']);
+    $this->getSession()->reload();
+    $this->assertSession()->pageTextContains('not the live content model');
+    $sync_settings = $this->getDrupalSettings();
+    $this->assertSame(['node.type.event' => ['name' => 'Event']], $sync_settings['drexus']['config']);
+
+    $this->clickLink('Active');
+    $this->assertSession()->pageTextNotContains('not the live content model');
+    $active_settings = $this->getDrupalSettings();
+    $this->assertSame('Article', $active_settings['drexus']['config']['node.type.article']['name']);
+
+    $this->drupalGet('admin/reports/nexus', ['query' => ['source' => ['sync']]]);
+    $this->assertSession()->statusCodeEquals(200);
+    $this->assertSession()->pageTextContains('This is the active config');
   }
 
   /**

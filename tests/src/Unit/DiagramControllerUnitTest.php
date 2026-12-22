@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drexus\Unit;
 
+use Drupal\Core\Config\ConfigDirectoryNotDefinedException;
 use Drupal\Core\Config\StorageInterface;
+use Drupal\Core\Config\UnsupportedDataTypeConfigException;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Extension\Extension;
 use Drupal\Core\Extension\ModuleHandlerInterface;
@@ -17,6 +19,7 @@ use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Tests the content model diagram controller.
@@ -26,33 +29,220 @@ use PHPUnit\Framework\Attributes\Group;
 class DiagramControllerUnitTest extends UnitTestCase {
 
   /**
-   * Tests the render array and the config it hands to Nexus.
+   * Tests the render array and the config that each source hands to Nexus.
    *
    * @param array<string, array<string, mixed>> $storage_data
-   *   The config in the active storage, keyed by config name.
+   *   The config in the storage of the source, keyed by config name.
    * @param array<string, array<string, mixed>> $expected_config
    *   The config expected in drupalSettings.
    */
   #[DataProvider('dataProviderDiagram')]
   public function testDiagram(array $storage_data, array $expected_config): void {
-    $storage = $this->createMock(StorageInterface::class);
-    $storage->method('listAll')->willReturnCallback(fn(string $prefix): array => array_values(array_filter(array_keys($storage_data), fn(string $name): bool => str_starts_with($name, $prefix))));
-    $storage->method('readMultiple')->willReturnCallback(function (array $names) use ($storage_data): array {
-      $this->assertNotEmpty($names, 'The storage is never asked for an empty list of names.');
+    $this->setUpContainer();
 
-      return array_intersect_key($storage_data, array_flip($names));
+    $controller = new DiagramController($this->mockStorage($storage_data), $this->unusedSyncStorage(), $this->mockThemeManager('stark'));
+    $build = $controller->diagram(new Request());
+
+    $this->assertSame('html_tag', $build['diagram']['#type']);
+    $this->assertSame('div', $build['diagram']['#tag']);
+    $this->assertSame(['class' => ['drexus-diagram'], 'data-drexus-diagram' => TRUE], $build['diagram']['#attributes']);
+    $this->assertSame(['drexus/diagram'], $build['diagram']['#attached']['library']);
+    $this->assertSame(['config' => $expected_config, 'title' => 'My site'], $build['diagram']['#attached']['drupalSettings']['drexus']);
+    $this->assertSame(0, $build['#cache']['max-age']);
+
+    $sync_build = $this->syncBuild(fn(): StorageInterface => $this->mockStorage($storage_data));
+
+    if ($expected_config === []) {
+      $this->assertSyncError('is missing, cannot be read or has no content model config', $sync_build);
+
+      return;
+    }
+
+    $this->assertStringContainsString('not the live content model', (string) $sync_build['source']['#message_list']['warning'][0]);
+    $this->assertSame(['config' => $expected_config, 'title' => 'Sync: My site'], $sync_build['diagram']['#attached']['drupalSettings']['drexus']);
+  }
+
+  /**
+   * Tests which source each query selects.
+   *
+   * @param array<string, mixed> $query
+   *   The query parameters.
+   * @param bool $sync
+   *   Whether the query is expected to select the sync directory.
+   */
+  #[DataProvider('dataProviderSource')]
+  public function testSource(array $query, bool $sync): void {
+    $this->setUpContainer();
+
+    $active = $this->mockStorage(['node.type.article' => ['name' => 'Active']]);
+    $sync_storage = $sync ? fn(): StorageInterface => $this->mockStorage(['node.type.article' => ['name' => 'Sync']]) : $this->unusedSyncStorage();
+    $build = (new DiagramController($active, $sync_storage, $this->mockThemeManager('stark')))->diagram(new Request($query));
+
+    $this->assertSame($sync ? 'Sync' : 'Active', $build['diagram']['#attached']['drupalSettings']['drexus']['config']['node.type.article']['name']);
+    $this->assertSame($sync, isset($build['source']['#message_list']));
+    $this->assertSame(['url.query_args:source'], $build['#cache']['contexts']);
+
+    $links = $build['switch']['links']['#links'];
+    $this->assertSame($sync ? [] : ['aria-current' => 'page'], $links['active']['attributes']);
+    $this->assertSame($sync ? ['aria-current' => 'page'] : [], $links['sync']['attributes']);
+  }
+
+  /**
+   * Provides data for testing the source selection.
+   */
+  public static function dataProviderSource(): array {
+    return [
+      'no parameter' => [[], FALSE],
+      'active' => [['source' => 'active'], FALSE],
+      'sync' => [['source' => 'sync'], TRUE],
+      'empty' => [['source' => ''], FALSE],
+      'other case' => [['source' => 'SYNC'], FALSE],
+      'path' => [['source' => '../sync'], FALSE],
+      'array' => [['source' => ['sync']], FALSE],
+      'other parameter' => [['config' => 'sync'], FALSE],
+    ];
+  }
+
+  /**
+   * Tests that a broken sync directory gives a message and no diagram.
+   *
+   * @param mixed $data
+   *   The data of the config object, or the error that reading it throws.
+   * @param string $error
+   *   The expected error in the log.
+   */
+  #[DataProvider('dataProviderBrokenSyncFile')]
+  public function testBrokenSyncFile(mixed $data, string $error): void {
+    $storage = $this->createMock(StorageInterface::class);
+    $storage->method('listAll')->willReturnCallback(fn(string $prefix): array => $prefix === 'node.type.' ? ['node.type.article', 'node.type.page'] : []);
+    $storage->method('read')->willReturnCallback(function (string $name) use ($data): mixed {
+      if ($name === 'node.type.article') {
+        return ['name' => 'Article'];
+      }
+
+      return $data instanceof \Throwable ? throw $data : $data;
     });
+
+    $build = $this->syncBuild(fn(): StorageInterface => $storage, $this->mockLogger('node.type.page', $error));
+
+    $this->assertSyncError('node.type.page.yml', $build);
+    $this->assertStringNotContainsString($error, (string) $build['source']['#message_list']['error'][0]);
+  }
+
+  /**
+   * Provides data for testing a broken file in the sync directory.
+   */
+  public static function dataProviderBrokenSyncFile(): array {
+    return [
+      'malformed YAML' => [new UnsupportedDataTypeConfigException('Malformed inline YAML string'), 'Malformed inline YAML string'],
+      'text only' => [new \TypeError('Return value must be of type array'), 'Return value must be of type array'],
+      'empty file' => [[], 'The file is empty or missing.'],
+      'deleted file' => [FALSE, 'The file is empty or missing.'],
+      'value that JSON cannot hold' => [['name' => NAN], 'Inf and NaN cannot be JSON encoded'],
+    ];
+  }
+
+  /**
+   * Tests that a sync storage that can't be built gives a message.
+   */
+  public function testUndefinedSyncDirectory(): void {
+    $logger_factory = $this->createMock(LoggerChannelFactoryInterface::class);
+    $logger_factory->expects($this->never())->method('get');
+
+    $build = $this->syncBuild(fn(): StorageInterface => throw new ConfigDirectoryNotDefinedException('Not defined'), $logger_factory);
+
+    $this->assertSyncError("Set \$settings['config_sync_directory']", $build);
+  }
+
+  /**
+   * Tests that a malformed extension list gives a message.
+   */
+  public function testBrokenSyncStorage(): void {
+    $build = $this->syncBuild(fn(): StorageInterface => throw new UnsupportedDataTypeConfigException('Broken core.extension'), $this->mockLogger('the config list', 'Broken core.extension'));
+
+    $this->assertSyncError('The config sync directory could not be read.', $build);
+  }
+
+  /**
+   * Asserts that the page shows an error in place of the diagram.
+   *
+   * @param string $expected
+   *   The text expected in the error.
+   * @param array<string, mixed> $build
+   *   The render array of the page.
+   */
+  protected function assertSyncError(string $expected, array $build): void {
+    $this->assertStringContainsString($expected, (string) $build['source']['#message_list']['error'][0]);
+    $this->assertArrayNotHasKey('diagram', $build);
+    $this->assertSame(['library' => ['drexus/page']], $build['#attached']);
+    $this->assertSame(['aria-current' => 'page'], $build['switch']['links']['#links']['sync']['attributes']);
+  }
+
+  /**
+   * Returns the page for the sync directory.
+   *
+   * @param \Closure $sync_storage
+   *   Returns the sync storage.
+   * @param \Drupal\Core\Logger\LoggerChannelFactoryInterface|null $logger_factory
+   *   The logger factory, or NULL when nothing is logged.
+   *
+   * @return array<string, mixed>
+   *   The render array.
+   */
+  protected function syncBuild(\Closure $sync_storage, ?LoggerChannelFactoryInterface $logger_factory = NULL): array {
+    $active = $this->createMock(StorageInterface::class);
+    $active->expects($this->never())->method($this->anything());
 
     $this->setUpContainer();
 
-    $build = (new DiagramController($storage, $this->mockThemeManager('stark')))->diagram();
+    $controller = new DiagramController($active, $sync_storage, $this->mockThemeManager('stark'));
+    $controller->setLoggerFactory($logger_factory ?? $this->createMock(LoggerChannelFactoryInterface::class));
 
-    $this->assertSame('html_tag', $build['#type']);
-    $this->assertSame('div', $build['#tag']);
-    $this->assertSame(['class' => ['drexus-diagram'], 'data-drexus-diagram' => TRUE], $build['#attributes']);
-    $this->assertSame(['drexus/diagram'], $build['#attached']['library']);
-    $this->assertSame(['config' => $expected_config, 'title' => 'My site'], $build['#attached']['drupalSettings']['drexus']);
-    $this->assertSame(0, $build['#cache']['max-age']);
+    return $controller->diagram(new Request(['source' => 'sync']));
+  }
+
+  /**
+   * Returns a logger factory that expects 1 warning about the sync directory.
+   *
+   * @param string $name
+   *   The expected config name.
+   * @param string $error
+   *   The expected error.
+   */
+  protected function mockLogger(string $name, string $error): LoggerChannelFactoryInterface {
+    $logger = $this->createMock(LoggerChannelInterface::class);
+    $logger->expects($this->once())->method('warning')->with($this->stringContains('config sync directory'), ['@name' => $name, '@error' => $error]);
+
+    $logger_factory = $this->createMock(LoggerChannelFactoryInterface::class);
+    $logger_factory->expects($this->once())->method('get')->with('drexus')->willReturn($logger);
+
+    return $logger_factory;
+  }
+
+  /**
+   * Returns a storage that holds the given config.
+   *
+   * @param array<string, array<string, mixed>> $data
+   *   The config, keyed by config name.
+   */
+  protected function mockStorage(array $data): StorageInterface {
+    $storage = $this->createMock(StorageInterface::class);
+    $storage->method('listAll')->willReturnCallback(fn(string $prefix): array => array_values(array_filter(array_keys($data), fn(string $name): bool => str_starts_with($name, $prefix))));
+    $storage->method('read')->willReturnCallback(fn(string $name): array|false => $data[$name] ?? FALSE);
+    $storage->method('readMultiple')->willReturnCallback(function (array $names) use ($data): array {
+      $this->assertNotEmpty($names, 'The storage is never asked for an empty list of names.');
+
+      return array_intersect_key($data, array_flip($names));
+    });
+
+    return $storage;
+  }
+
+  /**
+   * Returns a sync storage that fails the test when the controller asks for it.
+   */
+  protected function unusedSyncStorage(): \Closure {
+    return fn(): StorageInterface => throw new \LogicException('The active source never uses the sync storage.');
   }
 
   /**
@@ -67,13 +257,10 @@ class DiagramControllerUnitTest extends UnitTestCase {
    */
   #[DataProvider('dataProviderDarkModeClasses')]
   public function testDarkModeClasses(string $theme, array $base_themes, ?array $expected): void {
-    $storage = $this->createMock(StorageInterface::class);
-    $storage->method('listAll')->willReturn([]);
-
     $this->setUpContainer();
 
-    $build = (new DiagramController($storage, $this->mockThemeManager($theme, $base_themes)))->diagram();
-    $settings = $build['#attached']['drupalSettings']['drexus'];
+    $controller = new DiagramController($this->mockStorage([]), $this->unusedSyncStorage(), $this->mockThemeManager($theme, $base_themes));
+    $settings = $controller->diagram(new Request())['diagram']['#attached']['drupalSettings']['drexus'];
 
     $this->assertSame($expected !== NULL, array_key_exists('darkModeClasses', $settings));
     $this->assertSame($expected, $settings['darkModeClasses'] ?? NULL);
@@ -169,9 +356,6 @@ class DiagramControllerUnitTest extends UnitTestCase {
    *   The settings.
    */
   protected function alteredSettings(mixed $altered, LoggerChannelFactoryInterface $logger_factory): array {
-    $storage = $this->createMock(StorageInterface::class);
-    $storage->method('listAll')->willReturn([]);
-
     $module_handler = $this->createMock(ModuleHandlerInterface::class);
     $module_handler->expects($this->once())->method('alter')->willReturnCallback(function (string $type, mixed &$data) use ($altered): void {
       $this->assertSame('drexus_annotations', $type);
@@ -181,10 +365,10 @@ class DiagramControllerUnitTest extends UnitTestCase {
 
     $this->setUpContainer($module_handler);
 
-    $controller = new DiagramController($storage, $this->mockThemeManager('stark'));
+    $controller = new DiagramController($this->mockStorage([]), $this->unusedSyncStorage(), $this->mockThemeManager('stark'));
     $controller->setLoggerFactory($logger_factory);
 
-    return $controller->diagram()['#attached']['drupalSettings']['drexus'];
+    return $controller->diagram(new Request())['diagram']['#attached']['drupalSettings']['drexus'];
   }
 
   /**
@@ -228,6 +412,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
     $container = new ContainerBuilder();
     $container->set('config.factory', $this->getConfigFactoryStub(['system.site' => ['name' => 'My site']]));
     $container->set('module_handler', $module_handler ?? $this->createMock(ModuleHandlerInterface::class));
+    $container->set('string_translation', $this->getStringTranslationStub());
     \Drupal::setContainer($container);
   }
 
