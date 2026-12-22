@@ -168,8 +168,27 @@ class DiagramKernelTest extends KernelTestBase {
       'empty file' => [$article + ['node.type.page.yml' => ''], $broken],
       'invalid UTF-8' => [$article + ['node.type.page.yml' => "name: Caf\xC3\n"], $broken],
       'value that JSON cannot hold' => [$article + ['node.type.page.yml' => "name: .nan\n"], $broken],
-      'malformed extension list' => [$article + ['core.extension.yml' => "module: [\n"], 'The config sync directory could not be read.'],
     ];
+  }
+
+  /**
+   * Tests a sync directory with a malformed extension list.
+   */
+  public function testMalformedExtensionList(): void {
+    $directory = Settings::get('config_sync_directory');
+    file_put_contents($directory . '/node.type.article.yml', "name: Article\n");
+    file_put_contents($directory . '/core.extension.yml', "module: [\n");
+
+    // Only core versions with this factory read the extension list to build the
+    // sync storage.
+    if (class_exists('Drupal\Core\Config\SyncFactory')) {
+      $this->assertProblem('The config sync directory could not be read.');
+
+      return;
+    }
+
+    $settings = $this->build('sync')['diagram']['#attached']['drupalSettings']['drexus'];
+    $this->assertSame(['node.type.article' => ['name' => 'Article']], $settings['config']);
   }
 
   /**
