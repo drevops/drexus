@@ -18,13 +18,23 @@ declare(strict_types=1);
  * Annotations show the parts of a site that its config leaves out, such as
  * domain events, external APIs, integration callbacks and computed fields. The
  * hook runs each time the page at /admin/reports/nexus draws a diagram, from
- * the active config or from the config sync directory.
+ * the active config or from the config sync directory. It also runs each time
+ * the page of 1 bundle, such as /admin/reports/nexus/node/article, draws one.
  *
  * The array has the shape of a Nexus annotation overlay. An entity's id is its
  * entity type and bundle, such as 'node.article'. A field's id is 'field:', the
  * entity's id, a colon and the field name, such as
  * 'field:node.article:field_tags'. An edge or a computed field that names an id
  * the diagram does not have draws nothing.
+ *
+ * The page of 1 bundle shows only the bundles within its depth. Drexus leaves
+ * out the annotations of other bundles after the hook runs, so the hook can add
+ * every annotation. Nodes that connect to each other, through 'attach' or
+ * edges, form a group. Drexus leaves out a group, with its edges, when it
+ * connects to bundles or their fields, but to none within the depth. A group
+ * that connects to no bundle stays. An edge between 2 bundles stays when 1 of
+ * them is within the depth. Computed fields stay only on the bundles within the
+ * depth.
  *
  * Nexus shows labels and methods as plain text, so markup in them appears as
  * written. The 'note' of a 'note' node is drawn as Markdown, with any HTML in

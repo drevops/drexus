@@ -3,7 +3,7 @@
  * Drexus content model page styles.
  */
 
-.drexus-source__links {
+.drexus-links {
   display: flex;
   gap: 1.5rem;
   list-style: none;
@@ -11,12 +11,12 @@
   padding: 0;
 }
 
-.drexus-source__links li {
+.drexus-links li {
   margin: 0;
   padding: 0;
 }
 
-.drexus-source__links a[aria-current] {
+.drexus-links a[aria-current] {
   color: inherit;
   font-weight: bold;
 }
@@ -27,4 +27,9 @@
   border-radius: 0.5rem;
   height: calc(100dvh - 17rem);
   min-height: 30rem;
+}
+
+.drexus-depth ~ .drexus-diagram {
+  /* The scope and the depth links take 2 more rows above the diagram. */
+  height: calc(100dvh - 22.5rem);
 }

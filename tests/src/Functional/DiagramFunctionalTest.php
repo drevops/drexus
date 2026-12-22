@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drexus\Functional;
 
+use Drupal\block_content\Entity\BlockContentType;
+use Drupal\media\Entity\MediaType;
+use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\Tests\BrowserTestBase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -24,7 +27,7 @@ class DiagramFunctionalTest extends BrowserTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $modules = ['drexus', 'node'];
+  protected static $modules = ['block_content', 'drexus', 'field_ui', 'media', 'node', 'taxonomy'];
 
   /**
    * Tests who can open the diagram page.
@@ -47,6 +50,13 @@ class DiagramFunctionalTest extends BrowserTestBase {
     $this->drupalGet('admin/reports/nexus', ['query' => ['source' => 'sync']]);
     $this->assertSession()->statusCodeEquals($expected_status);
     $this->assertSession()->elementsCount('css', '[data-drexus-diagram]', $expected_status === 200 ? 1 : 0);
+
+    $this->drupalGet('admin/reports/nexus/node/article');
+    $this->assertSession()->statusCodeEquals($expected_status);
+    $this->assertSession()->elementsCount('css', '[data-drexus-diagram]', $expected_status === 200 ? 1 : 0);
+
+    $this->drupalGet('admin/reports/nexus/node/missing');
+    $this->assertSession()->statusCodeEquals($expected_status === 200 ? 404 : $expected_status);
 
     $this->drupalGet('admin/reports/nexus');
 
@@ -124,6 +134,88 @@ class DiagramFunctionalTest extends BrowserTestBase {
     $this->drupalGet('admin/reports/nexus', ['query' => ['source' => ['sync']]]);
     $this->assertSession()->statusCodeEquals(200);
     $this->assertSession()->pageTextContains('This is the active config');
+  }
+
+  /**
+   * Tests the page for 1 bundle.
+   */
+  public function testBundleDiagram(): void {
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article <em>one</em>']);
+    $this->drupalCreateContentType(['type' => 'page', 'name' => 'Page']);
+    $this->container->get('config.storage.sync')->write('node.type.article', ['name' => 'Pending article']);
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model']));
+
+    $this->drupalGet('admin/reports/nexus/node/article');
+    $this->assertSession()->pageTextContains('Content model: Article <em>one</em>');
+    $this->assertSession()->pageTextContains('This diagram shows Article <em>one</em> (content type) and the bundles up to 1 reference away from it.');
+    $this->assertSession()->pageTextContains('This is the active config');
+    $this->assertSession()->elementTextEquals('css', '.drexus-depth a[aria-current="page"]', '1 reference');
+    $config = $this->getDrupalSettings()['drexus']['config'];
+    $this->assertArrayHasKey('node.type.article', $config);
+    $this->assertArrayNotHasKey('node.type.page', $config);
+
+    $this->clickLink('2 references');
+    $this->assertSession()->addressEquals('admin/reports/nexus/node/article?depth=2');
+    $this->assertSession()->pageTextContains('up to 2 references away');
+
+    $this->clickLink('Sync');
+    $this->assertSession()->addressEquals('admin/reports/nexus/node/article?depth=2&source=sync');
+    $this->assertSession()->pageTextContains('Content model: Pending article');
+    $this->assertSession()->pageTextContains('not the live content model');
+
+    $this->clickLink('Show the full diagram');
+    $this->assertSession()->addressEquals('admin/reports/nexus?source=sync');
+
+    $this->drupalGet('admin/reports/nexus/node/page');
+    $this->clickLink('Sync');
+    $this->assertSession()->addressEquals('admin/reports/nexus?source=sync');
+    $this->assertSession()->statusCodeEquals(200);
+
+    foreach (['node/missing', 'user/user', 'node/article?depth=4', 'node/article?depth[]=1', 'node/page?source=sync'] as $path) {
+      $this->drupalGet($this->getAbsoluteUrl('/admin/reports/nexus/' . $path));
+      $this->assertSession()->statusCodeEquals(404);
+    }
+  }
+
+  /**
+   * Tests the operation that links each bundle to its diagram.
+   */
+  public function testOperation(): void {
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
+    Vocabulary::create(['vid' => 'tags', 'name' => 'Tags'])->save();
+    MediaType::create(['id' => 'document', 'label' => 'Document', 'source' => 'file'])->save();
+    BlockContentType::create(['id' => 'basic', 'label' => 'Basic'])->save();
+
+    $lists = [
+      'admin/structure/types' => ['node/article', 'Article (content type)'],
+      'admin/structure/taxonomy' => ['taxonomy_term/tags', 'Tags (vocabulary)'],
+      'admin/structure/media' => ['media/document', 'Document (media type)'],
+      'admin/structure/block-content' => ['block_content/basic', 'Basic (block type)'],
+    ];
+    $permissions = ['administer content types', 'administer taxonomy', 'administer media types', 'administer block types'];
+
+    // The first user fills the caches, so the second one shows whether they
+    // vary by permission.
+    foreach ([TRUE, FALSE] as $permitted) {
+      $this->drupalLogin($this->drupalCreateUser($permitted ? [...$permissions, 'view nexus content model'] : $permissions));
+
+      foreach ($lists as $list => [$path, $text]) {
+        $this->drupalGet($list);
+        $this->assertSession()->statusCodeEquals(200);
+        $this->assertSession()->linkExists('Edit');
+
+        if (!$permitted) {
+          $this->assertSession()->linkByHrefNotExists('/admin/reports/nexus');
+
+          continue;
+        }
+
+        $this->clickLink('Content model');
+        $this->assertSession()->statusCodeEquals(200);
+        $this->assertSession()->addressEquals('admin/reports/nexus/' . $path);
+        $this->assertSession()->pageTextContains($text);
+      }
+    }
   }
 
   /**

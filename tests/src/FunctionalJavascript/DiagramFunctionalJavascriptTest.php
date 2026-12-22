@@ -54,6 +54,65 @@ class DiagramFunctionalJavascriptTest extends DrexusFunctionalJavascriptTestBase
   }
 
   /**
+   * Tests that Nexus draws the diagram of 1 bundle.
+   */
+  public function testBundleDiagram(): void {
+    $this->config('system.site')->set('name', 'Drexus test site')->save();
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model']));
+
+    $this->drupalGet('admin/reports/nexus/node/article');
+
+    $this->assertJsCondition('document.querySelector("[data-drexus-diagram]").shadowRoot?.querySelector("#diagram-title")?.value === "Article: Drexus test site"', 20000);
+    $this->assertSession()->linkExists('Show the full diagram');
+    $this->createAutoScreenshot();
+  }
+
+  /**
+   * Tests that Nexus reads the resolved targets of a negated field.
+   *
+   * Nexus draws references on a canvas, so the test reads the table that Nexus
+   * lists the fields of the parsed model in.
+   */
+  public function testBundleDiagramNegatedSelection(): void {
+    $sync = $this->container->get('config.storage.sync');
+    $sync->write('node.type.page', ['name' => 'Page']);
+
+    foreach (['quote' => 'Quote', 'text' => 'Text', 'video' => 'Video'] as $id => $label) {
+      $sync->write('paragraphs.paragraphs_type.' . $id, ['label' => $label]);
+    }
+
+    $sync->write('field.storage.node.field_parts', ['entity_type' => 'node', 'field_name' => 'field_parts', 'type' => 'entity_reference_revisions', 'cardinality' => -1, 'settings' => ['target_type' => 'paragraph']]);
+    $sync->write('field.field.node.page.field_parts', [
+      'entity_type' => 'node',
+      'bundle' => 'page',
+      'field_name' => 'field_parts',
+      'field_type' => 'entity_reference_revisions',
+      'label' => 'Parts',
+      'settings' => ['handler' => 'default:paragraph', 'handler_settings' => ['target_bundles' => ['quote' => 'quote'], 'negate' => 1]],
+    ]);
+
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model']));
+
+    // Video is past the depth, so only the full model shows that the field
+    // references it.
+    $this->drupalGet('admin/reports/nexus/paragraph/text', ['query' => ['source' => 'sync']]);
+
+    $root = 'document.querySelector("[data-drexus-diagram]").shadowRoot';
+    $this->assertJsCondition($root . '?.querySelector("#diagram-title")?.value.startsWith("Sync: Text")', 20000);
+    $this->getSession()->executeScript($root . '.querySelector("#table-toggle").click()');
+
+    $row = '[...' . $root . '.querySelectorAll("#field-table tr")].find((row) => row.querySelector("[data-column=name]")?.textContent.includes("field_parts"))';
+    $this->assertJsCondition($row . ' !== undefined');
+
+    $references = $this->getSession()->evaluateScript($row . '.querySelector("[data-column=references]").textContent');
+    $this->assertStringContainsString('Text', $references);
+    $this->assertStringContainsString('Video', $references);
+    $this->assertStringNotContainsString('Quote', $references);
+    $this->createAutoScreenshot();
+  }
+
+  /**
    * Tests that Nexus draws the annotations of a module as text.
    */
   public function testAnnotations(): void {

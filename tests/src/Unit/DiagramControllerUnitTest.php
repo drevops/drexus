@@ -14,7 +14,9 @@ use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Logger\LoggerChannelInterface;
 use Drupal\Core\Theme\ActiveTheme;
 use Drupal\Core\Theme\ThemeManagerInterface;
+use Drupal\drexus\ContentModelReader;
 use Drupal\drexus\Controller\DiagramController;
+use Drupal\drexus\SettingsJson;
 use Drupal\Tests\UnitTestCase;
 use org\bovigo\vfs\vfsStream;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -22,11 +24,14 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Psr\Log\LogLevel;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Tests the content model diagram controller.
  */
+#[CoversClass(ContentModelReader::class)]
 #[CoversClass(DiagramController::class)]
+#[CoversClass(SettingsJson::class)]
 #[Group('drexus')]
 class DiagramControllerUnitTest extends UnitTestCase {
 
@@ -34,6 +39,20 @@ class DiagramControllerUnitTest extends UnitTestCase {
    * A content model that the page can draw.
    */
   protected const MODEL = ['node.type.article' => ['name' => 'Article']];
+
+  /**
+   * A content model where each content type references the next one.
+   */
+  protected const CHAIN = [
+    'node.type.a' => ['name' => 'A <b>'],
+    'node.type.b' => ['name' => 'B'],
+    'node.type.c' => ['name' => 'C'],
+    'node.type.d' => ['name' => 'D'],
+    'field.storage.node.field_next' => ['entity_type' => 'node', 'field_name' => 'field_next', 'type' => 'entity_reference', 'settings' => ['target_type' => 'node']],
+    'field.field.node.a.field_next' => ['entity_type' => 'node', 'bundle' => 'a', 'field_name' => 'field_next', 'field_type' => 'entity_reference', 'settings' => ['handler_settings' => ['target_bundles' => ['b' => 'b']]]],
+    'field.field.node.b.field_next' => ['entity_type' => 'node', 'bundle' => 'b', 'field_name' => 'field_next', 'field_type' => 'entity_reference', 'settings' => ['handler_settings' => ['target_bundles' => ['c' => 'c']]]],
+    'field.field.node.c.field_next' => ['entity_type' => 'node', 'bundle' => 'c', 'field_name' => 'field_next', 'field_type' => 'entity_reference', 'settings' => ['handler_settings' => ['target_bundles' => ['d' => 'd']]]],
+  ];
 
   /**
    * Tests the render array and the config that each source hands to Nexus.
@@ -47,9 +66,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
   public function testDiagram(array $storage_data, array $expected_config): void {
     $this->setUpContainer();
 
-    $controller = new DiagramController($this->mockStorage($storage_data), $this->unusedSyncStorage(), $this->mockThemeManager('stark'), '/nonexistent');
-    $controller->setLoggerFactory($this->createMock(LoggerChannelFactoryInterface::class));
-    $build = $controller->diagram(new Request());
+    $build = $this->controller($this->mockStorage($storage_data))->diagram(new Request());
     $sync_build = $this->syncBuild(fn(): StorageInterface => $this->mockStorage($storage_data));
 
     if ($expected_config === []) {
@@ -86,7 +103,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
 
     $active = $this->mockStorage(['node.type.article' => ['name' => 'Active']]);
     $sync_storage = $sync ? fn(): StorageInterface => $this->mockStorage(['node.type.article' => ['name' => 'Sync']]) : $this->unusedSyncStorage();
-    $build = (new DiagramController($active, $sync_storage, $this->mockThemeManager('stark'), '/nonexistent'))->diagram(new Request($query));
+    $build = $this->controller($active, $sync_storage)->diagram(new Request($query));
 
     $this->assertSame($sync ? 'Sync' : 'Active', $build['diagram']['#attached']['drupalSettings']['drexus']['config']['node.type.article']['name']);
     $this->assertSame($sync, isset($build['source']['#message_list']));
@@ -168,9 +185,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
     $storage->method('listAll')->willReturnCallback(fn(string $prefix): array => $prefix === 'node.type.' ? ['node.type.article', 'node.type.page'] : []);
     $storage->method('readMultiple')->willReturn(['node.type.article' => ['name' => 'Article']] + ($data === NULL ? [] : ['node.type.page' => $data]));
 
-    $controller = new DiagramController($storage, $this->unusedSyncStorage(), $this->mockThemeManager('stark'), '/nonexistent');
-    $controller->setLoggerFactory($this->mockLogger('node.type.page', $error, 'active config'));
-    $build = $controller->diagram(new Request());
+    $build = $this->controller($storage, logger_factory: $this->mockLogger('node.type.page', $error, 'active config'))->diagram(new Request());
 
     $message = (string) $build['source']['#message_list']['error'][0];
     $this->assertStringContainsString('node.type.page', $message);
@@ -201,7 +216,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
     $this->setUpContainer();
     $root = vfsStream::setup('root', NULL, ['libraries' => ['nexus' => []]]);
 
-    $controller = new DiagramController($this->mockStorage(self::MODEL), $this->unusedSyncStorage(), $this->mockThemeManager('stark'), $root->url());
+    $controller = $this->controller($this->mockStorage(self::MODEL), root: $root->url());
     $settings = $controller->diagram(new Request())['diagram']['#attached']['drupalSettings']['drexus'];
 
     $this->assertSame('drexus:install-library --replace', $settings['installCommand']);
@@ -260,10 +275,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
 
     $this->setUpContainer();
 
-    $controller = new DiagramController($active, $sync_storage, $this->mockThemeManager('stark'), '/nonexistent');
-    $controller->setLoggerFactory($logger_factory ?? $this->createMock(LoggerChannelFactoryInterface::class));
-
-    return $controller->diagram(new Request(['source' => 'sync']));
+    return $this->controller($active, $sync_storage, logger_factory: $logger_factory)->diagram(new Request(['source' => 'sync']));
   }
 
   /**
@@ -291,6 +303,201 @@ class DiagramControllerUnitTest extends UnitTestCase {
     $logger_factory->expects($this->once())->method('get')->with('drexus')->willReturn($logger);
 
     return $logger_factory;
+  }
+
+  /**
+   * Returns the controller.
+   *
+   * @param \Drupal\Core\Config\StorageInterface $active
+   *   The active storage.
+   * @param \Closure|null $sync_storage
+   *   Returns the sync storage, or NULL for one that must stay unused.
+   * @param \Drupal\Core\Theme\ThemeManagerInterface|null $theme_manager
+   *   The theme manager, or NULL for one with the Stark theme.
+   * @param string $root
+   *   The Drupal root.
+   * @param \Drupal\Core\Logger\LoggerChannelFactoryInterface|null $logger_factory
+   *   The logger factory, or NULL when the test checks no log.
+   */
+  protected function controller(StorageInterface $active, ?\Closure $sync_storage = NULL, ?ThemeManagerInterface $theme_manager = NULL, string $root = '/nonexistent', ?LoggerChannelFactoryInterface $logger_factory = NULL): DiagramController {
+    $logger_factory ??= $this->createMock(LoggerChannelFactoryInterface::class);
+    $reader = new ContentModelReader($active, $sync_storage ?? $this->unusedSyncStorage(), $logger_factory);
+    $controller = new DiagramController($reader, $theme_manager ?? $this->mockThemeManager('stark'), $root);
+    $controller->setLoggerFactory($logger_factory);
+
+    return $controller;
+  }
+
+  /**
+   * Tests the parts of the page for 1 bundle.
+   *
+   * @param array<string, mixed> $query
+   *   The query parameters.
+   * @param int $depth
+   *   The expected depth.
+   * @param string[] $expected
+   *   The names of the expected config.
+   */
+  #[DataProvider('dataProviderBundleDiagram')]
+  public function testBundleDiagram(array $query, int $depth, array $expected): void {
+    $this->setUpContainer();
+
+    $storage = $this->mockStorage(self::CHAIN);
+    $build = $this->controller($storage, fn(): StorageInterface => $storage)->bundleDiagram(new Request($query), 'node', 'a');
+
+    $settings = $build['diagram']['#attached']['drupalSettings']['drexus'];
+    $this->assertSame($expected, array_values(preg_grep('/^node\.type\./', array_keys($settings['config'])) ?: []));
+    $this->assertSame(isset($query['source']) ? 'Sync: A <b>: My site' : 'A <b>: My site', $settings['title']);
+    $this->assertSame('Content model: A &lt;b&gt;', (string) $build['#title']);
+    $this->assertStringContainsString('A &lt;b&gt;', (string) $build['scope']['#value']);
+    $this->assertStringContainsString('content type', (string) $build['scope']['#value']);
+    $this->assertSame(['url.query_args:source', 'route', 'url.query_args:depth'], $build['#cache']['contexts']);
+
+    $source = isset($query['source']) ? ['source' => 'sync'] : [];
+    $full = $build['scope']['full']['#url'];
+    $this->assertSame('drexus.diagram', $full->getRouteName());
+    $this->assertSame($source, $full->getOption('query') ?? []);
+
+    foreach (array_values($build['depth']['links']['#links']) as $index => $link) {
+      $this->assertSame($index + 1 === $depth ? ['aria-current' => 'page'] : [], $link['attributes']);
+      $this->assertSame(['entity_type' => 'node', 'bundle' => 'a'], $link['url']->getRouteParameters());
+      $this->assertSame(($index === 0 ? [] : ['depth' => $index + 1]) + $source, $link['url']->getOption('query') ?? []);
+    }
+  }
+
+  /**
+   * Provides data for testing the page for 1 bundle.
+   */
+  public static function dataProviderBundleDiagram(): array {
+    $names = ['node.type.a', 'node.type.b', 'node.type.c', 'node.type.d'];
+
+    return [
+      'default depth' => [[], 1, array_slice($names, 0, 2)],
+      'depth 1' => [['depth' => '1'], 1, array_slice($names, 0, 2)],
+      'depth 2' => [['depth' => '2'], 2, array_slice($names, 0, 3)],
+      'depth 3' => [['depth' => '3'], 3, $names],
+      'sync' => [['source' => 'sync', 'depth' => '2'], 2, array_slice($names, 0, 3)],
+    ];
+  }
+
+  /**
+   * Tests that a request for an unknown bundle or depth is not found.
+   *
+   * @param array<string, mixed> $query
+   *   The query parameters.
+   * @param string $entity_type
+   *   The entity type in the path.
+   * @param string $bundle
+   *   The bundle in the path.
+   */
+  #[DataProvider('dataProviderBundleNotFound')]
+  public function testBundleNotFound(array $query, string $entity_type, string $bundle): void {
+    $this->setUpContainer();
+
+    $storage = $this->mockStorage(self::CHAIN + ['field.storage.user.x' => ['type' => 'string']]);
+    $controller = $this->controller($storage, fn(): StorageInterface => $this->mockStorage(self::MODEL));
+
+    $this->expectException(NotFoundHttpException::class);
+    $controller->bundleDiagram(new Request($query), $entity_type, $bundle);
+  }
+
+  /**
+   * Provides data for testing requests that are not found.
+   */
+  public static function dataProviderBundleNotFound(): array {
+    return [
+      'unknown bundle' => [[], 'node', 'missing'],
+      'other case' => [[], 'node', 'A'],
+      'bundle of another type' => [[], 'media', 'a'],
+      'unsupported entity type' => [[], 'user', 'user'],
+      'config prefix as entity type' => [[], 'node.type.', 'a'],
+      'path as bundle' => [[], 'node', '../a'],
+      'bundle of the other source' => [['source' => 'sync'], 'node', 'a'],
+      'depth 0' => [['depth' => '0'], 'node', 'a'],
+      'negative depth' => [['depth' => '-1'], 'node', 'a'],
+      'depth over the maximum' => [['depth' => '4'], 'node', 'a'],
+      'depth with a leading zero' => [['depth' => '01'], 'node', 'a'],
+      'decimal depth' => [['depth' => '1.0'], 'node', 'a'],
+      'text depth' => [['depth' => '1 OR 1'], 'node', 'a'],
+      'empty depth' => [['depth' => ''], 'node', 'a'],
+      'array depth' => [['depth' => ['1']], 'node', 'a'],
+    ];
+  }
+
+  /**
+   * Tests a bundle that is deleted while the page reads the config.
+   */
+  public function testBundleDeletedDuringRead(): void {
+    $this->setUpContainer();
+
+    $calls = 0;
+    $storage = $this->createMock(StorageInterface::class);
+    $storage->method('listAll')->willReturnCallback(function (string $prefix) use (&$calls): array {
+      if ($prefix !== 'node.type.') {
+        return [];
+      }
+
+      // The check lists the bundle before the read.
+      return $calls++ < 1 ? ['node.type.article', 'node.type.page'] : ['node.type.page'];
+    });
+    $storage->method('readMultiple')->willReturn(['node.type.page' => ['name' => 'Page']]);
+
+    $this->expectException(NotFoundHttpException::class);
+    $this->controller($storage, fn(): StorageInterface => $this->mockStorage([]))->bundleDiagram(new Request(), 'node', 'article');
+  }
+
+  /**
+   * Tests where the source links of the page for 1 bundle lead.
+   */
+  public function testBundleSourceLinks(): void {
+    $this->setUpContainer();
+
+    $both = $this->controller($this->mockStorage(self::MODEL), fn(): StorageInterface => $this->mockStorage(self::MODEL))->bundleDiagram(new Request(['depth' => '2']), 'node', 'article');
+    $sync_url = $both['switch']['links']['#links']['sync']['url'];
+    $this->assertSame('drexus.bundle_diagram', $sync_url->getRouteName());
+    $this->assertSame(['depth' => 2, 'source' => 'sync'], $sync_url->getOption('query'));
+
+    foreach ([fn(): StorageInterface => $this->mockStorage(self::CHAIN), fn(): StorageInterface => throw new ConfigDirectoryNotDefinedException('Not defined')] as $sync_storage) {
+      $build = $this->controller($this->mockStorage(self::MODEL), $sync_storage)->bundleDiagram(new Request(), 'node', 'article');
+      $links = $build['switch']['links']['#links'];
+      $this->assertSame('drexus.bundle_diagram', $links['active']['url']->getRouteName());
+      $this->assertSame('drexus.diagram', $links['sync']['url']->getRouteName());
+      $this->assertSame(['source' => 'sync'], $links['sync']['url']->getOption('query'));
+    }
+  }
+
+  /**
+   * Tests the page for 1 bundle when its source can't be read.
+   */
+  public function testBundleDiagramOfBrokenSource(): void {
+    $this->setUpContainer();
+
+    $build = $this->controller($this->mockStorage(self::MODEL), fn(): StorageInterface => throw new ConfigDirectoryNotDefinedException('Not defined'))->bundleDiagram(new Request(['source' => 'sync']), 'node', 'article');
+
+    $this->assertStringContainsString('has no config sync directory', (string) $build['source']['#message_list']['error'][0]);
+    $this->assertArrayNotHasKey('diagram', $build);
+    $this->assertSame('drexus.diagram', $build['full']['#url']->getRouteName());
+
+    $link = $build['switch']['links']['#links']['sync'];
+    $this->assertSame(['aria-current' => 'page'], $link['attributes']);
+    $this->assertSame('drexus.bundle_diagram', $link['url']->getRouteName());
+    $this->assertSame(['source' => 'sync'], $link['url']->getOption('query'));
+  }
+
+  /**
+   * Tests that the page for 1 bundle leaves out annotations of other bundles.
+   */
+  public function testBundleAnnotations(): void {
+    $module_handler = $this->createMock(ModuleHandlerInterface::class);
+    $module_handler->method('alter')->willReturnCallback(function (string $type, array &$data): void {
+      $data['nodes'] = [['id' => 'near', 'attach' => 'node.b'], ['id' => 'far', 'attach' => 'node.d']];
+    });
+    $this->setUpContainer($module_handler);
+
+    $storage = $this->mockStorage(self::CHAIN);
+    $build = $this->controller($storage, fn(): StorageInterface => $storage)->bundleDiagram(new Request(), 'node', 'a');
+
+    $this->assertSame(['nodes' => [['id' => 'near', 'attach' => 'node.b']]], $build['diagram']['#attached']['drupalSettings']['drexus']['annotations']);
   }
 
   /**
@@ -333,7 +540,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
   public function testDarkModeClasses(string $theme, array $base_themes, ?array $expected): void {
     $this->setUpContainer();
 
-    $controller = new DiagramController($this->mockStorage(self::MODEL), $this->unusedSyncStorage(), $this->mockThemeManager($theme, $base_themes), '/nonexistent');
+    $controller = $this->controller($this->mockStorage(self::MODEL), theme_manager: $this->mockThemeManager($theme, $base_themes));
     $settings = $controller->diagram(new Request())['diagram']['#attached']['drupalSettings']['drexus'];
 
     $this->assertSame($expected !== NULL, array_key_exists('darkModeClasses', $settings));
@@ -439,10 +646,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
 
     $this->setUpContainer($module_handler);
 
-    $controller = new DiagramController($this->mockStorage(self::MODEL), $this->unusedSyncStorage(), $this->mockThemeManager('stark'), '/nonexistent');
-    $controller->setLoggerFactory($logger_factory);
-
-    return $controller->diagram(new Request())['diagram']['#attached']['drupalSettings']['drexus'];
+    return $this->controller($this->mockStorage(self::MODEL), logger_factory: $logger_factory)->diagram(new Request())['diagram']['#attached']['drupalSettings']['drexus'];
   }
 
   /**

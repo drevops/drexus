@@ -1,3 +1,5 @@
 services:
+  Drupal\drexus\ContentModelReader:
+    autowire: true
   Drupal\drexus\NexusLibraryInstaller:
     arguments: ['%app.root%', '@http_client']
