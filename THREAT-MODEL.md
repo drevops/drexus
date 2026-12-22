@@ -35,13 +35,13 @@ The site owner installs Nexus separately into `libraries/nexus`; the module does
 
 ## Surfaces
 ### S1 Content model page
-- paths: `drexus.routing.yml`, `drexus.permissions.yml`, `drexus.libraries.yml`, `drexus.links.menu.yml`, `src/Controller/**`, `js/drexus.js`
+- paths: `drexus.routing.yml`, `drexus.permissions.yml`, `drexus.libraries.yml`, `drexus.links.menu.yml`, `src/Controller/**`, `js/drexus.js`, `css/drexus.css`
 - reached by: P1, P2, P3, P4
-- input: bundle and field config in the active config storage (set by P3), the site name, and the Nexus script at `/libraries/nexus/dist/nexus.js` (set by P5)
+- input: bundle and field config in the active config storage (set by P3), the site name, the active theme and its base themes, and the Nexus script at `/libraries/nexus/dist/nexus.js` (set by P5)
 - invariants:
   - I1 The `drexus.diagram` route requires the `view nexus content model` permission. Enforced: `drexus.routing.yml` `drexus.diagram`.
   - I2 The permission is marked `restrict access: true`. Enforced: `drexus.permissions.yml` `view nexus content model`.
-  - I3 The controller reads only config names under the content model prefixes and takes no request input. It sends only the keys listed for each prefix. Enforced: `src/Controller/DiagramController.php` `DiagramController::KEYS`, `DiagramController::modelConfig()`.
+  - I3 The controller reads only config names under the content model prefixes and takes no request input. It sends only the keys listed for each prefix. Enforced: `src/Controller/DiagramController.php` `DiagramController::KEYS`, `DiagramController::modelConfig()`. For a supported theme, it also sends a constant list of dark mode classes, and no theme name. Enforced: `src/Controller/DiagramController.php` `DiagramController::DARK_MODE_CLASSES`.
   - I4 Config reaches the page only as `drupalSettings`, which core encodes as JSON. Enforced: `src/Controller/DiagramController.php` `DiagramController::diagram()`.
   - I5 The behavior writes its own messages with `textContent`. Enforced: `js/drexus.js` `Drupal.behaviors.drexus`.
 - sinks: `Nexus.mount()` with the config, and the element's `textContent`
