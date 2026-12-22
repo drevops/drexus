@@ -245,11 +245,13 @@ class ContentModelReader {
    * @template T
    */
   protected function failOnWarning(\Closure $callback): mixed {
-    $reporting = error_reporting();
+    // Report warnings during the call, so a site that reports none still gets
+    // the exception. Only the @ operator lowers the level then.
+    $original = error_reporting();
+    $reporting = $original | E_WARNING;
+    error_reporting($reporting);
 
     $previous = set_error_handler(static function (int $level, string $message, string $file, int $line) use ($reporting, &$previous): bool {
-      // The @ operator changes the reporting level during the call. A site that
-      // reports no warnings still needs the exception.
       if ($level !== E_WARNING || error_reporting() !== $reporting) {
         return $previous !== NULL && $previous($level, $message, $file, $line) !== FALSE;
       }
@@ -262,6 +264,7 @@ class ContentModelReader {
     }
     finally {
       restore_error_handler();
+      error_reporting($original);
     }
   }
 

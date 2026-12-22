@@ -28,9 +28,11 @@ class ContentModelReaderUnitTest extends UnitTestCase {
    *   The expected result.
    * @param int[] $expected_levels
    *   The levels of the errors that the handler of the site gets.
+   * @param int $reporting
+   *   The reporting level of the site.
    */
   #[DataProvider('dataProviderHasBundle')]
-  public function testHasBundle(\Closure $trigger, ?bool $expected, array $expected_levels): void {
+  public function testHasBundle(\Closure $trigger, ?bool $expected, array $expected_levels, int $reporting = E_ALL): void {
     $storage = $this->createMock(StorageInterface::class);
     $storage->method('listAll')->willReturnCallback(function () use ($trigger): array {
       $trigger();
@@ -46,20 +48,24 @@ class ContentModelReaderUnitTest extends UnitTestCase {
       return TRUE;
     };
     set_error_handler($handler);
+    $original = error_reporting($reporting);
 
     try {
       $actual = $reader->hasBundle(TRUE, 'node', 'article');
       // Setting a handler returns the one before it.
       $current = set_error_handler(NULL);
       restore_error_handler();
+      $restored = error_reporting();
     }
     finally {
+      error_reporting($original);
       restore_error_handler();
     }
 
     $this->assertSame($expected, $actual);
     $this->assertSame($expected_levels, $levels);
     $this->assertSame($handler, $current);
+    $this->assertSame($reporting, $restored);
   }
 
   /**
@@ -70,6 +76,8 @@ class ContentModelReaderUnitTest extends UnitTestCase {
       'no error' => [static fn(): null => NULL, TRUE, []],
       'warning' => [static fn(): string|false => file_get_contents(__DIR__ . '/missing'), NULL, []],
       'silenced warning' => [static fn(): string|false => @file_get_contents(__DIR__ . '/missing'), TRUE, [E_WARNING]],
+      'warning on a site that reports no error' => [static fn(): string|false => file_get_contents(__DIR__ . '/missing'), NULL, [], 0],
+      'silenced warning on a site that reports no error' => [static fn(): string|false => @file_get_contents(__DIR__ . '/missing'), TRUE, [E_WARNING], 0],
       'notice' => [static fn(): bool => trigger_error('Notice', E_USER_NOTICE), TRUE, [E_USER_NOTICE]],
     ];
   }
