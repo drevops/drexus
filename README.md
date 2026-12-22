@@ -7,6 +7,8 @@
 
 <div align="center">
 
+Bring Nexus content model diagrams into your Drupal site
+
 [![GitHub Issues](https://img.shields.io/github/issues/drevops/drexus.svg)](https://github.com/drevops/drexus/issues)
 [![GitHub Pull Requests](https://img.shields.io/github/issues-pr/drevops/drexus.svg)](https://github.com/drevops/drexus/pulls)
 [![Build, test and deploy](https://github.com/drevops/drexus/actions/workflows/test.yml/badge.svg)](https://github.com/drevops/drexus/actions/workflows/test.yml)
