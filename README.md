@@ -22,7 +22,7 @@ Bring Nexus content model diagrams into your Drupal site
 ![PHP 8.3](https://img.shields.io/badge/PHP-8.3-777BB4.svg)
 ![PHP 8.4](https://img.shields.io/badge/PHP-8.4-777BB4.svg)
 ![PHP 8.5](https://img.shields.io/badge/PHP-8.5-777BB4.svg)
-![Drupal 11](https://img.shields.io/badge/Drupal-11-006AA9.svg)
+![Drupal 11.4+](https://img.shields.io/badge/Drupal-11.4%2B-006AA9.svg)
 ![Drupal 12](https://img.shields.io/badge/Drupal-12-004B7A.svg)
 
 </div>
@@ -40,6 +40,8 @@ Bring Nexus content model diagrams into your Drupal site
 - **Every bundle type** - Covers content types, vocabularies, media types, paragraph types and block types, with their fields.
 - **Reference map** - Draws each entity reference field as a line between bundles, so you can follow how content links together.
 - **Annotations from modules** - Draws the events, APIs, callbacks and computed fields that your modules add through a hook.
+- **Dark mode** - Matches the light or dark mode of a [supported admin theme](#dark-mode).
+- **Library install command** - Downloads the pinned Nexus release and checks its checksum before it extracts the files.
 - **Restricted access** - Shows the diagram only to roles that you grant its permission, because it reveals the site's structure.
 - **Drawn in the browser** - Keeps the configuration on the page, with no request to an outside service.
 
@@ -52,7 +54,7 @@ drush pm:install drexus
 
 ## Post-installation
 
-1. Install the Nexus library with `drush drexus:install-library` or `vendor/bin/dr drexus:install-library`. Use Composer instead when your site deploys from `composer.lock`. [Install the Nexus library](#install-the-nexus-library) describes both.
+1. Install the Nexus library with `drush drexus:install-library` or `vendor/bin/dr drexus:install-library`. Use Composer instead when your site deploys from `composer.lock`. [Install the Nexus library](#install-the-nexus-library) describes both, and how to install Nexus by hand.
 2. Grant the **View the content model diagram** permission to the roles that need the diagram, at `/admin/people/permissions`.
 3. Open **Reports > Content model** at `/admin/reports/nexus`.
 
@@ -141,6 +143,11 @@ The diagram shows the content model from 1 of 2 config sources. Pick the source 
 
 For **Sync**, a warning on the page says that the model isn't live, and the diagram's title starts with "Sync:". Both sources need the same permission, **View the content model diagram**.
 
+Drexus shows an error message in place of the **Active** diagram in these cases:
+
+- The site has no content model config.
+- A content model config object is corrupt, or holds a value that JSON can't hold, such as text with invalid UTF-8. The message names the object, and the site log has the error.
+
 Drexus shows an error message in place of the **Sync** diagram in these cases:
 
 - The site has no `$settings['config_sync_directory']` in `settings.php`.
@@ -182,6 +189,7 @@ The array takes the `nodes`, `edges` and `computed_fields` of a [Nexus annotatio
 
 ## Additional requirements
 
+- Drupal 11.4 or later, or Drupal 12.
 - [Nexus](https://github.com/drevops/nexus) - The JavaScript library that draws the diagram, installed in `libraries/nexus`.
 
 ## Recommended modules
@@ -211,7 +219,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 
 ## Security
 
-The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. The permission covers the config sync directory too, which can hold a content model that isn't live yet. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. Dependencies, UUIDs and third-party settings stay on the server. The annotations that modules add reach the page too, so keep secrets such as API keys out of them. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes. It shows any HTML in an annotation as text.
+The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. The permission covers the config sync directory too, which can hold a content model that isn't live yet. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. The dependencies, own UUIDs and third-party settings of config objects stay on the server. A field's default value reaches the page whole, so it can hold the UUID of the content that it points to. The annotations that modules add reach the page too, so keep secrets such as API keys out of them. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes. It shows any HTML in an annotation as text.
 
 The `drexus:install-library` command is the only part of Drexus that downloads anything, and no page or form can start it. It accepts only the Nexus release that Drexus pins.
 
