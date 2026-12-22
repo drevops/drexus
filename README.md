@@ -31,11 +31,12 @@ Bring Nexus content model diagrams into your Drupal site
 
 ![The Content model page, where Drexus draws a site's content types, vocabulary, media types, block type and user as 1 diagram](screenshot.png)
 
-**Drexus** draws your Drupal site's content model as a diagram on an administration page. It's for site builders and developers who need to see how the site's bundles, fields and references connect. Drexus reads the site's active configuration and passes it to [Nexus](https://github.com/drevops/nexus), which draws every bundle, field and reference on 1 canvas.
+**Drexus** draws your Drupal site's content model as a diagram on an administration page. It's for site builders and developers who need to see how the site's bundles, fields and references connect. Drexus reads the site's active configuration or its config sync directory, and passes the config to [Nexus](https://github.com/drevops/nexus), which draws every bundle, field and reference on 1 canvas.
 
 ## Features
 
 - **Live content model** - Shows the bundles and fields the site has at the moment you open the page, with nothing to export first.
+- **Pending content model** - Draws the config in the sync directory too, so you can check a model before you import it.
 - **Every bundle type** - Covers content types, vocabularies, media types, paragraph types and block types, with their fields.
 - **Reference map** - Draws each entity reference field as a line between bundles, so you can follow how content links together.
 - **Annotations from modules** - Draws the events, APIs, callbacks and computed fields that your modules add through a hook.
@@ -93,6 +94,25 @@ Composer puts the library where your `composer.json` maps `type:drupal-library`.
 
 To install Nexus by hand, download `nexus-1.2.0.tar.gz` from [Nexus releases](https://github.com/drevops/nexus/releases) and extract it into `libraries/nexus` in your docroot.
 
+## Config source
+
+The diagram shows the content model from 1 of 2 config sources. Pick the source with the **Active** and **Sync** links on the page:
+
+| Source     | What the diagram shows                                            | Address                            |
+|------------|-------------------------------------------------------------------|------------------------------------|
+| **Active** | The content model that the site uses now. This is the default     | `/admin/reports/nexus`             |
+| **Sync**   | The config in the sync directory, which a config import would use | `/admin/reports/nexus?source=sync` |
+
+For **Sync**, a warning on the page says that the model isn't live, and the diagram's title starts with "Sync:". Both sources need the same permission, **View the content model diagram**.
+
+Drexus shows an error message in place of the **Sync** diagram in these cases:
+
+- The site has no `$settings['config_sync_directory']` in `settings.php`.
+- The sync directory is missing, unreadable or has no content model config.
+- A content model file is empty or can't be read. The message names the file, and the site log has the error.
+
+Drexus reads the files as they are. Modules such as Config Split can change the config during an import, and the diagram doesn't show those changes.
+
 ## Dark mode
 
 On a supported admin theme, the diagram matches the light or dark mode of the page. Drexus supports these admin themes:
@@ -122,7 +142,7 @@ function mymodule_drexus_annotations_alter(array &$annotations): void {
 }
 ```
 
-The array takes the `nodes`, `edges` and `computed_fields` of a [Nexus annotation overlay](https://github.com/drevops/nexus/blob/main/docs/annotations.md). Drexus ignores the overlay's `title`, because the diagram's title is always the site name. [drexus.api.php](drexus.api.php) lists every key, with an example of nodes, edges and computed fields.
+The array takes the `nodes`, `edges` and `computed_fields` of a [Nexus annotation overlay](https://github.com/drevops/nexus/blob/main/docs/annotations.md). Drexus ignores the overlay's `title`, because it sets the diagram's title from the site name. [drexus.api.php](drexus.api.php) lists every key, with an example of nodes, edges and computed fields.
 
 ## Additional requirements
 
@@ -155,7 +175,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 
 ## Security
 
-The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. Dependencies, UUIDs and third-party settings stay on the server. The annotations that modules add reach the page too, so keep secrets such as API keys out of them. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes. It shows any HTML in an annotation as text.
+The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. The permission covers the config sync directory too, which can hold a content model that isn't live yet. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. Dependencies, UUIDs and third-party settings stay on the server. The annotations that modules add reach the page too, so keep secrets such as API keys out of them. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes. It shows any HTML in an annotation as text.
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 

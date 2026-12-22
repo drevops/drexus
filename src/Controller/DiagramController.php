@@ -6,13 +6,22 @@ namespace Drupal\drexus\Controller;
 
 use Drupal\Component\Serialization\Json;
 use Drupal\Component\Utility\NestedArray;
+use Drupal\Core\Config\ConfigDirectoryNotDefinedException;
+use Drupal\Core\Config\StorageException;
 use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Theme\ThemeManagerInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Drupal\Core\Url;
+use Drupal\Core\Utility\Error;
+use Psr\Log\LogLevel;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Draws the site's content model with Nexus.
+ *
+ * @phpstan-consistent-constructor
  */
 class DiagramController extends ControllerBase {
 
@@ -69,24 +78,168 @@ class DiagramController extends ControllerBase {
     'gin' => ['gin--dark-mode'],
   ];
 
+  /**
+   * The query parameter that selects the config source.
+   */
+  protected const SOURCE_PARAMETER = 'source';
+
+  /**
+   * The value of the query parameter that selects the sync directory.
+   */
+  protected const SOURCE_SYNC = 'sync';
+
+  /**
+   * Constructs a DiagramController.
+   *
+   * @param \Drupal\Core\Config\StorageInterface $activeStorage
+   *   The active config storage.
+   * @param \Closure(): \Drupal\Core\Config\StorageInterface $syncStorage
+   *   Returns the storage of the config sync directory. It throws when the
+   *   directory is not defined or its extension list is malformed.
+   * @param \Drupal\Core\Theme\ThemeManagerInterface $themeManager
+   *   The theme manager.
+   */
   public function __construct(
-    #[Autowire(service: 'config.storage')]
     protected StorageInterface $activeStorage,
-    #[Autowire(service: 'theme.manager')]
+    protected \Closure $syncStorage,
     protected ThemeManagerInterface $themeManager,
   ) {}
 
   /**
-   * Renders the element that Nexus mounts into, with the model config.
+   * {@inheritdoc}
+   */
+  public static function create(ContainerInterface $container): static {
+    return new static(
+      $container->get('config.storage'),
+      static fn(): StorageInterface => $container->get('config.storage.sync'),
+      $container->get('theme.manager'),
+    );
+  }
+
+  /**
+   * Renders the source switch and the diagram of the selected source.
+   *
+   * @param \Symfony\Component\HttpFoundation\Request $request
+   *   The request.
    *
    * @return array<string, mixed>
    *   The render array.
    */
-  public function diagram(): array {
-    $settings = [
-      'config' => $this->modelConfig(),
-      'title' => $this->config('system.site')->get('name'),
+  public function diagram(Request $request): array {
+    // InputBag::get() throws on an array value.
+    $sync = ($request->query->all()[self::SOURCE_PARAMETER] ?? NULL) === self::SOURCE_SYNC;
+
+    $build = [
+      'switch' => $this->sourceSwitch($sync),
+      '#attached' => ['library' => ['drexus/page']],
+      '#cache' => [
+        'contexts' => ['url.query_args:' . self::SOURCE_PARAMETER],
+        // No cache tag covers the config list, the files in the sync directory
+        // or the data that annotation hooks read.
+        'max-age' => 0,
+      ],
     ];
+
+    $title = (string) $this->config('system.site')->get('name');
+
+    if (!$sync) {
+      $build['source'] = [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('This is the active config: the content model that the site uses now.'),
+      ];
+      $build['diagram'] = $this->diagramElement($this->modelConfig(), $title);
+
+      return $build;
+    }
+
+    $config = $this->syncConfig();
+
+    if ($config instanceof TranslatableMarkup) {
+      $build['source'] = $this->message('error', $config);
+
+      return $build;
+    }
+
+    $build['source'] = $this->message('warning', $this->t('This is the config in the sync directory, not the live content model. The site uses it only after a config import.'));
+    // An exported diagram carries its title, but not the message on the page. A
+    // placeholder of t() would escape the site name, and Nexus shows the title
+    // as plain text.
+    $build['diagram'] = $this->diagramElement($config, sprintf('%s: %s', $this->t('Sync'), $title));
+
+    return $build;
+  }
+
+  /**
+   * Returns the links that switch between the config sources.
+   *
+   * @param bool $sync
+   *   Whether the page shows the sync directory.
+   *
+   * @return array<string, mixed>
+   *   The render array.
+   */
+  protected function sourceSwitch(bool $sync): array {
+    $current = ['aria-current' => 'page'];
+
+    return [
+      '#type' => 'html_tag',
+      '#tag' => 'nav',
+      '#attributes' => ['class' => ['drexus-source'], 'aria-label' => $this->t('Config source')],
+      'links' => [
+        '#theme' => 'links',
+        '#links' => [
+          'active' => [
+            'title' => $this->t('Active'),
+            'url' => Url::fromRoute('drexus.diagram'),
+            'attributes' => $sync ? [] : $current,
+          ],
+          'sync' => [
+            'title' => $this->t('Sync'),
+            'url' => Url::fromRoute('drexus.diagram', [], ['query' => [self::SOURCE_PARAMETER => self::SOURCE_SYNC]]),
+            'attributes' => $sync ? $current : [],
+          ],
+        ],
+        '#attributes' => ['class' => ['drexus-source__links']],
+      ],
+    ];
+  }
+
+  /**
+   * Returns a message in the style of the theme.
+   *
+   * @param string $type
+   *   The message type: 'warning' or 'error'.
+   * @param \Drupal\Core\StringTranslation\TranslatableMarkup $text
+   *   The text of the message.
+   *
+   * @return array<string, mixed>
+   *   The render array.
+   */
+  protected function message(string $type, TranslatableMarkup $text): array {
+    return [
+      '#theme' => 'status_messages',
+      '#message_list' => [$type => [$text]],
+      '#status_headings' => [
+        'warning' => $this->t('Warning message'),
+        'error' => $this->t('Error message'),
+      ],
+    ];
+  }
+
+  /**
+   * Returns the element that Nexus mounts into, with its settings.
+   *
+   * @param array<string, array<string, mixed>> $config
+   *   The content model config, keyed by config name.
+   * @param string $title
+   *   The title of the diagram.
+   *
+   * @return array<string, mixed>
+   *   The render array.
+   */
+  protected function diagramElement(array $config, string $title): array {
+    $settings = ['config' => $config, 'title' => $title];
 
     $annotations = $this->annotations();
 
@@ -110,11 +263,6 @@ class DiagramController extends ControllerBase {
       '#attached' => [
         'library' => ['drexus/diagram'],
         'drupalSettings' => ['drexus' => $settings],
-      ],
-      // No cache tag covers the config list or the data that annotation hooks
-      // read.
-      '#cache' => [
-        'max-age' => 0,
       ],
     ];
   }
@@ -146,18 +294,34 @@ class DiagramController extends ControllerBase {
       'computed_fields' => is_array($computed_fields) ? array_filter(array_map($this->reindex(...), $computed_fields)) : [],
     ]);
 
-    // 1 value that JSON can't hold empties drupalSettings for the whole page.
-    // The check nests the annotations as deep as drupalSettings does, because
-    // JSON encoding has a depth limit.
-    Json::encode(['drexus' => ['annotations' => $annotations]]);
+    $error = $this->jsonError(['annotations' => $annotations]);
 
-    if (json_last_error() !== JSON_ERROR_NONE) {
-      $this->getLogger('drexus')->warning('The content model diagram left out the annotations of modules, because they cannot be encoded as JSON: @error', ['@error' => json_last_error_msg()]);
+    if ($error !== NULL) {
+      $this->getLogger('drexus')->warning('The content model diagram left out the annotations of modules, because they cannot be encoded as JSON: @error', ['@error' => $error]);
 
       return [];
     }
 
     return $annotations;
+  }
+
+  /**
+   * Returns the error of encoding settings of the module as JSON.
+   *
+   * 1 value that JSON can't hold empties drupalSettings for the whole page.
+   *
+   * @param array<string, mixed> $settings
+   *   The settings, keyed as in drupalSettings.drexus.
+   *
+   * @return string|null
+   *   The error, or NULL when JSON can hold the settings.
+   */
+  protected function jsonError(array $settings): ?string {
+    // Nest the settings as deep as drupalSettings does, because JSON encoding
+    // has a depth limit.
+    Json::encode(['drexus' => $settings]);
+
+    return json_last_error() === JSON_ERROR_NONE ? NULL : json_last_error_msg();
   }
 
   /**
@@ -218,6 +382,63 @@ class DiagramController extends ControllerBase {
       foreach ($this->activeStorage->readMultiple($names) as $name => $data) {
         $config[$name] = $this->pick($data, $keys);
       }
+    }
+
+    return $config;
+  }
+
+  /**
+   * Returns the content model config in the sync directory.
+   *
+   * @return array<string, array<string, mixed>>|\Drupal\Core\StringTranslation\TranslatableMarkup
+   *   The keys that Nexus reads from each config object, keyed by config name,
+   *   or the message that explains why there is no complete model to draw.
+   */
+  protected function syncConfig(): array|TranslatableMarkup {
+    $config = [];
+    $name = NULL;
+
+    try {
+      $storage = ($this->syncStorage)();
+      $keys_by_name = [];
+
+      foreach (self::KEYS as $prefix => $keys) {
+        $keys_by_name += array_fill_keys($storage->listAll($prefix), $keys);
+      }
+
+      // Read 1 object at a time, so the message can name the broken file.
+      foreach ($keys_by_name as $name => $keys) {
+        $data = $storage->read($name);
+
+        if (!$data) {
+          throw new StorageException('The file is missing, empty or does not hold a YAML mapping.');
+        }
+
+        $config[$name] = $this->pick($data, $keys);
+        $error = $this->jsonError(['config' => [$name => $config[$name]]]);
+
+        if ($error !== NULL) {
+          throw new StorageException($error);
+        }
+      }
+    }
+    catch (ConfigDirectoryNotDefinedException) {
+      return $this->t("The site has no config sync directory. Set \$settings['config_sync_directory'] in settings.php.");
+    }
+    // A YAML file that holds only text causes a TypeError in core.
+    catch (\Throwable $exception) {
+      $message = 'The content model diagram could not read @name from the config sync directory. ' . Error::DEFAULT_ERROR_MESSAGE;
+      Error::logException($this->getLogger('drexus'), $exception, $message, ['@name' => $name ?? 'the config list'], LogLevel::WARNING);
+
+      if ($name === NULL) {
+        return $this->t('The config sync directory could not be read. The site log has the details.');
+      }
+
+      return $this->t('The file @file in the config sync directory is empty or could not be read, so there is no complete content model to draw. The site log has the details.', ['@file' => $name . '.yml']);
+    }
+
+    if ($config === []) {
+      return $this->t('The config sync directory is missing, cannot be read or has no content model config.');
     }
 
     return $config;

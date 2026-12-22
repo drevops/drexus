@@ -1,4 +1,4 @@
 view nexus content model:
   title: 'View the content model diagram'
-  description: 'Exposes the label, description, settings and default value of every bundle and field.'
+  description: 'Exposes the label, description, settings and default value of every bundle and field, in the active config and in the config sync directory.'
   restrict access: true

@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drexus\Kernel;
 
+use Drupal\Core\Site\Settings;
 use Drupal\drexus\Controller\DiagramController;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\node\Entity\NodeType;
 use Drupal\taxonomy\Entity\Vocabulary;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\HttpFoundation\Request;
 
 /**
- * Tests the content model diagram against the site's active config.
+ * Tests the content model diagram against the config of a site.
  */
 #[Group('drexus')]
 #[RunTestsInSeparateProcesses]
@@ -58,9 +61,9 @@ class DiagramKernelTest extends KernelTestBase {
     $this->assertArrayHasKey('dependencies', $stored_field);
     $this->assertArrayHasKey('third_party_settings', $stored_field);
 
-    $build = $this->container->get('class_resolver')->getInstanceFromDefinition(DiagramController::class)->diagram();
+    $build = $this->build();
 
-    $settings = $build['#attached']['drupalSettings']['drexus'];
+    $settings = $build['diagram']['#attached']['drupalSettings']['drexus'];
     $this->assertArrayNotHasKey('annotations', $settings);
     $this->assertSame('Drexus test site', $settings['title']);
     $this->assertSame([
@@ -89,15 +92,159 @@ class DiagramKernelTest extends KernelTestBase {
   }
 
   /**
+   * Tests that each source draws its own config.
+   */
+  public function testSources(): void {
+    $this->enableModules(['drexus_test']);
+    $this->config('system.site')->set('name', 'Drexus & test site')->save();
+    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
+
+    $sync = $this->container->get('config.storage.sync');
+    $sync->write('node.type.event', ['uuid' => 'a1b2', 'type' => 'event', 'name' => 'Event', 'description' => 'Pending.', 'third_party_settings' => ['menu_ui' => ['parent' => 'main:']]]);
+    $sync->write('system.site', ['name' => 'Pending site', 'mail' => 'admin@example.com']);
+    $sync->createCollection('language.fr')->write('node.type.event', ['name' => 'Translated event']);
+    $sync->createCollection('language.fr')->write('node.type.page', ['name' => 'Page']);
+
+    $active_build = $this->build();
+    $active_settings = $active_build['diagram']['#attached']['drupalSettings']['drexus'];
+    $this->assertSame(['node.type.article'], array_keys($active_settings['config']));
+    $this->assertSame('Drexus & test site', $active_settings['title']);
+
+    $sync_build = $this->build('sync');
+    $sync_settings = $sync_build['diagram']['#attached']['drupalSettings']['drexus'];
+    $this->assertSame(['node.type.event' => ['name' => 'Event', 'description' => 'Pending.']], $sync_settings['config']);
+    $this->assertSame('Sync: Drexus & test site', $sync_settings['title']);
+    $this->assertSame($active_settings['annotations'], $sync_settings['annotations']);
+
+    $active_html = (string) $this->container->get('renderer')->renderInIsolation($active_build);
+    $this->assertStringContainsString('This is the active config', $active_html);
+    $this->assertStringNotContainsString('not the live content model', $active_html);
+
+    $sync_html = (string) $this->container->get('renderer')->renderInIsolation($sync_build);
+    $this->assertStringContainsString('not the live content model', $sync_html);
+    $this->assertStringNotContainsString('This is the active config', $sync_html);
+  }
+
+  /**
+   * Tests a sync directory with no content model that can be drawn.
+   *
+   * @param array<string, string>|null $files
+   *   The content of each file, keyed by file name, or NULL for a sync
+   *   directory that does not exist.
+   * @param string $expected
+   *   The text expected on the page.
+   */
+  #[DataProvider('dataProviderSyncProblems')]
+  public function testSyncProblems(?array $files, string $expected): void {
+    $directory = Settings::get('config_sync_directory');
+
+    $this->assertDirectoryExists($directory);
+
+    if ($files === NULL) {
+      rmdir($directory);
+    }
+
+    foreach ($files ?? [] as $name => $content) {
+      file_put_contents($directory . '/' . $name, $content);
+    }
+
+    $this->assertProblem($expected);
+  }
+
+  /**
+   * Provides data for testing a sync directory with no model to draw.
+   */
+  public static function dataProviderSyncProblems(): array {
+    $empty = 'The config sync directory is missing, cannot be read or has no content model config.';
+    $broken = 'The file node.type.page.yml in the config sync directory is empty or could not be read';
+    $article = ['node.type.article.yml' => "name: Article\n"];
+
+    return [
+      'missing directory' => [NULL, $empty],
+      'empty directory' => [[], $empty],
+      'no content model config' => [['system.site.yml' => "name: Site\n"], $empty],
+      'malformed YAML' => [$article + ['node.type.page.yml' => "name: [Page\n"], $broken],
+      'text only' => [$article + ['node.type.page.yml' => "Page\n"], $broken],
+      'empty file' => [$article + ['node.type.page.yml' => ''], $broken],
+      'invalid UTF-8' => [$article + ['node.type.page.yml' => "name: Caf\xC3\n"], $broken],
+      'value that JSON cannot hold' => [$article + ['node.type.page.yml' => "name: .nan\n"], $broken],
+    ];
+  }
+
+  /**
+   * Tests a sync directory with a malformed extension list.
+   */
+  public function testMalformedExtensionList(): void {
+    $directory = Settings::get('config_sync_directory');
+    file_put_contents($directory . '/node.type.article.yml', "name: Article\n");
+    file_put_contents($directory . '/core.extension.yml', "module: [\n");
+
+    // Only core versions with this factory read the extension list to build the
+    // sync storage.
+    if (class_exists('Drupal\Core\Config\SyncFactory')) {
+      $this->assertProblem('The config sync directory could not be read.');
+
+      return;
+    }
+
+    $settings = $this->build('sync')['diagram']['#attached']['drupalSettings']['drexus'];
+    $this->assertSame(['node.type.article' => ['name' => 'Article']], $settings['config']);
+  }
+
+  /**
+   * Tests a site that does not define its sync directory.
+   */
+  public function testUndefinedSyncDirectory(): void {
+    $settings = Settings::getAll();
+    unset($settings['config_sync_directory']);
+    new Settings($settings);
+
+    $this->assertArrayHasKey('diagram', $this->build());
+    $this->assertProblem('The site has no config sync directory.');
+  }
+
+  /**
+   * Asserts that the page for the sync directory shows a message only.
+   *
+   * @param string $expected
+   *   The HTML expected on the page.
+   */
+  protected function assertProblem(string $expected): void {
+    $build = $this->build('sync');
+
+    $this->assertArrayNotHasKey('diagram', $build);
+
+    $html = (string) $this->container->get('renderer')->renderInIsolation($build);
+    $this->assertStringContainsString($expected, $html);
+    $this->assertStringNotContainsString('data-drexus-diagram', $html);
+    $this->assertStringNotContainsString(Settings::get('config_sync_directory', 'config/sync'), $html);
+  }
+
+  /**
+   * Returns the render array of the page.
+   *
+   * @param string|null $source
+   *   The value of the source parameter, or NULL for no parameter.
+   *
+   * @return array<string, mixed>
+   *   The render array.
+   */
+  protected function build(?string $source = NULL): array {
+    $request = new Request($source === NULL ? [] : ['source' => $source]);
+
+    return $this->container->get('class_resolver')->getInstanceFromDefinition(DiagramController::class)->diagram($request);
+  }
+
+  /**
    * Tests that a module adds annotations through the alter hook.
    */
   public function testAnnotationsAlterHook(): void {
     $this->enableModules(['drexus_test']);
     $this->config('system.site')->set('name', 'Drexus test site')->save();
 
-    $build = $this->container->get('class_resolver')->getInstanceFromDefinition(DiagramController::class)->diagram();
+    $build = $this->build();
 
-    $settings = $build['#attached']['drupalSettings']['drexus'];
+    $settings = $build['diagram']['#attached']['drupalSettings']['drexus'];
     $this->assertSame('Drexus test site', $settings['title']);
     $this->assertSame([
       'nodes' => [

@@ -1,12 +1,30 @@
 /**
  * @file
- * Drexus content model diagram styles.
+ * Drexus content model page styles.
  */
+
+.drexus-source__links {
+  display: flex;
+  gap: 1.5rem;
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.drexus-source__links li {
+  margin: 0;
+  padding: 0;
+}
+
+.drexus-source__links a[aria-current] {
+  color: inherit;
+  font-weight: bold;
+}
 
 .drexus-diagram {
   /* A translucent grey contrasts with both light and dark page backgrounds. */
   border: 1px solid rgb(128 128 132 / 35%);
   border-radius: 0.5rem;
-  height: calc(100dvh - 12rem);
+  height: calc(100dvh - 17rem);
   min-height: 30rem;
 }
