@@ -44,4 +44,26 @@ final class NexusLibrary {
    */
   public const array EXTENSIONS = ['css', 'html', 'js', 'json', 'md', 'png', 'svg', 'txt'];
 
+  /**
+   * The extensions that no part of a path in the release archive can have.
+   *
+   * A web server can run a file by an extension anywhere in its name, such as
+   * "x.php.txt". Each item is a part of a regular expression.
+   */
+  public const array BLOCKED_EXTENSIONS = [
+    'php\d*',
+    'phtml',
+    'pht',
+    'phar',
+    'phps',
+    'cgi',
+    'pl',
+    'py',
+    'sh',
+    'shtml',
+    'asp',
+    'aspx',
+    'jsp',
+  ];
+
 }

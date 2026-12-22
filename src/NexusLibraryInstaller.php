@@ -300,7 +300,9 @@ class NexusLibraryInstaller {
         throw $this->archiveException(sprintf('The entry %s has an unsafe path.', $label));
       }
 
-      if (!$is_directory && !in_array(pathinfo($name, PATHINFO_EXTENSION), NexusLibrary::EXTENSIONS, TRUE)) {
+      $is_blocked = preg_match('#\.(?:' . implode('|', NexusLibrary::BLOCKED_EXTENSIONS) . ')(?:[./]|$)#Di', $name) !== 0;
+
+      if ($is_blocked || (!$is_directory && !in_array(pathinfo($name, PATHINFO_EXTENSION), NexusLibrary::EXTENSIONS, TRUE))) {
         throw $this->archiveException(sprintf('The entry %s has a file type that is not allowed.', $label));
       }
 

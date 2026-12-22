@@ -68,7 +68,7 @@ class NexusLibraryInstallerUnitTest extends UnitTestCase {
    * Tests a site that has no library.
    */
   public function testInstall(): void {
-    $this->assertNull($this->installer(static::release([['docs/', '', '5'], ['docs/README.md', 'Docs']]))->install());
+    $this->assertNull($this->installer(static::release([['docs/', '', '5'], ['docs/README.md', 'Docs'], ['php/sh.nexus.json', '{}']]))->install());
 
     $this->assertLibrary('new script');
     $this->assertStringEqualsFile($this->drupalRoot . '/libraries/nexus/docs/README.md', 'Docs');
@@ -248,6 +248,10 @@ class NexusLibraryInstallerUnitTest extends UnitTestCase {
       'file in a hidden directory' => [static::release([['.git/a.js', 'x']]), 'unsafe path'],
       'PHP file' => [static::release([['dist/x.php', 'x']]), 'file type that is not allowed'],
       'PHP file in upper case' => [static::release([['dist/x.PHP', 'x']]), 'file type that is not allowed'],
+      'PHP extension before the last one' => [static::release([['dist/x.php.txt', 'x']]), 'file type that is not allowed'],
+      'PHP extension before the last one in upper case' => [static::release([['dist/x.PHP8.txt', 'x']]), 'file type that is not allowed'],
+      'PHP extension in a parent directory' => [static::release([['x.php/a.js', 'x']]), 'file type that is not allowed'],
+      'PHP extension in a directory' => [static::release([['x.php/', '', '5']]), 'file type that is not allowed'],
       'file with no extension' => [static::release([['LICENSE', 'x']]), 'file type that is not allowed'],
       'symbolic link' => [static::release([['dist/link', '', '2', '../../../..']]), 'not a file or a directory'],
       'hard link' => [static::release([['dist/link', '', '1', 'dist/nexus.js']]), 'not a file or a directory'],
@@ -405,8 +409,12 @@ class NexusLibraryInstallerUnitTest extends UnitTestCase {
 
   /**
    * Tests that file modes ignore the archive and the umask.
+   *
+   * @param int $umask
+   *   The umask of the process.
    */
-  public function testModes(): void {
+  #[DataProvider('dataProviderModes')]
+  public function testModes(int $umask): void {
     rmdir($this->drupalRoot . '/libraries');
     $archive = static::release([['docs/', '', '5', '', NULL, '0000700'], ['docs/a.md', 'x', '0', '', NULL, '0006777']]);
 
@@ -428,13 +436,13 @@ class NexusLibraryInstallerUnitTest extends UnitTestCase {
 
     };
 
-    $umask = umask(0077);
+    $original_umask = umask($umask);
 
     try {
       $installer->install();
     }
     finally {
-      umask($umask);
+      umask($original_umask);
     }
 
     $this->assertSame(0700, $installer->stagingMode);
@@ -444,6 +452,16 @@ class NexusLibraryInstallerUnitTest extends UnitTestCase {
     foreach ($modes as $path => $mode) {
       $this->assertSame($mode, fileperms($this->drupalRoot . '/libraries' . $path) & 07777, $path);
     }
+  }
+
+  /**
+   * Provides data for testing file modes.
+   */
+  public static function dataProviderModes(): array {
+    return [
+      'umask that keeps every permission' => [0],
+      'umask that keeps the permissions of the owner' => [0077],
+    ];
   }
 
   /**
