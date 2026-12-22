@@ -8,6 +8,8 @@ use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Extension\Extension;
 use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+use Drupal\Core\Logger\LoggerChannelInterface;
 use Drupal\Core\Theme\ActiveTheme;
 use Drupal\Core\Theme\ThemeManagerInterface;
 use Drupal\drexus\Controller\DiagramController;
@@ -105,6 +107,68 @@ class DiagramControllerUnitTest extends UnitTestCase {
    */
   #[DataProvider('dataProviderAnnotations')]
   public function testAnnotations(mixed $altered, ?array $expected): void {
+    $logger_factory = $this->createMock(LoggerChannelFactoryInterface::class);
+    $logger_factory->expects($this->never())->method('get');
+
+    $settings = $this->alteredSettings($altered, $logger_factory);
+
+    $this->assertSame($expected !== NULL, array_key_exists('annotations', $settings));
+    $this->assertSame($expected, $settings['annotations'] ?? NULL);
+  }
+
+  /**
+   * Tests that annotations that JSON can't hold are left out and logged.
+   *
+   * @param mixed $label
+   *   The label of an annotation.
+   * @param string $error
+   *   The expected JSON error.
+   */
+  #[DataProvider('dataProviderUnencodableAnnotations')]
+  public function testUnencodableAnnotations(mixed $label, string $error): void {
+    $logger = $this->createMock(LoggerChannelInterface::class);
+    $logger->expects($this->once())->method('warning')->with($this->stringContains('cannot be encoded as JSON'), ['@error' => $error]);
+
+    $logger_factory = $this->createMock(LoggerChannelFactoryInterface::class);
+    $logger_factory->expects($this->once())->method('get')->with('drexus')->willReturn($logger);
+
+    $settings = $this->alteredSettings(['nodes' => [['id' => 'valid'], ['id' => 'broken', 'label' => $label]]], $logger_factory);
+
+    $this->assertSame(['config' => [], 'title' => 'My site'], $settings);
+  }
+
+  /**
+   * Provides data for testing the annotations that JSON can't hold.
+   */
+  public static function dataProviderUnencodableAnnotations(): array {
+    // The label is the 6th level of drupalSettings, so an array of 508 levels
+    // ends 1 level over the limit of 512.
+    $deep = [];
+
+    for ($level = 1; $level < 508; $level++) {
+      $deep = [$deep];
+    }
+
+    return [
+      'invalid UTF-8' => [substr('Café', 0, 4), 'Malformed UTF-8 characters, possibly incorrectly encoded'],
+      'not a number' => [NAN, 'Inf and NaN cannot be JSON encoded'],
+      'infinity' => [INF, 'Inf and NaN cannot be JSON encoded'],
+      'nested too deep' => [$deep, 'Maximum stack depth exceeded'],
+    ];
+  }
+
+  /**
+   * Returns the page settings for what the alter hook leaves in the array.
+   *
+   * @param mixed $altered
+   *   The annotations after the alter hook.
+   * @param \Drupal\Core\Logger\LoggerChannelFactoryInterface $logger_factory
+   *   The logger factory.
+   *
+   * @return array<string, mixed>
+   *   The settings.
+   */
+  protected function alteredSettings(mixed $altered, LoggerChannelFactoryInterface $logger_factory): array {
     $storage = $this->createMock(StorageInterface::class);
     $storage->method('listAll')->willReturn([]);
 
@@ -117,11 +181,10 @@ class DiagramControllerUnitTest extends UnitTestCase {
 
     $this->setUpContainer($module_handler);
 
-    $build = (new DiagramController($storage, $this->mockThemeManager('stark')))->diagram();
-    $settings = $build['#attached']['drupalSettings']['drexus'];
+    $controller = new DiagramController($storage, $this->mockThemeManager('stark'));
+    $controller->setLoggerFactory($logger_factory);
 
-    $this->assertSame($expected !== NULL, array_key_exists('annotations', $settings));
-    $this->assertSame($expected, $settings['annotations'] ?? NULL);
+    return $controller->diagram()['#attached']['drupalSettings']['drexus'];
   }
 
   /**
@@ -136,6 +199,9 @@ class DiagramControllerUnitTest extends UnitTestCase {
     return [
       'unchanged' => [['nodes' => [], 'edges' => [], 'computed_fields' => []], NULL],
       'emptied' => [[], NULL],
+      'replaced with an object' => [new \stdClass(), NULL],
+      'replaced with a string' => ['broken', NULL],
+      'replaced with NULL' => [NULL, NULL],
       'every key' => [
         ['nodes' => [$api], 'edges' => [$edge], 'computed_fields' => ['node.article' => [$field]]],
         ['nodes' => [$api], 'edges' => [$edge], 'computed_fields' => ['node.article' => [$field]]],

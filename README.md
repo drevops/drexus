@@ -122,7 +122,7 @@ function mymodule_drexus_annotations_alter(array &$annotations): void {
 }
 ```
 
-The array takes the `nodes`, `edges` and `computed_fields` of a [Nexus annotation overlay](https://github.com/drevops/nexus/blob/main/docs/annotations.md). Drexus ignores the overlay's `title`, because the diagram's title is always the site name. [drexus.api.php](drexus.api.php) lists every key, with an example of each kind of annotation.
+The array takes the `nodes`, `edges` and `computed_fields` of a [Nexus annotation overlay](https://github.com/drevops/nexus/blob/main/docs/annotations.md). Drexus ignores the overlay's `title`, because the diagram's title is always the site name. [drexus.api.php](drexus.api.php) lists every key, with an example of nodes, edges and computed fields.
 
 ## Additional requirements
 

@@ -27,7 +27,12 @@ declare(strict_types=1);
  *
  * Nexus shows labels and methods as plain text, so markup in them appears as
  * written. The 'note' of a 'note' node is drawn as Markdown, with any HTML in
- * it shown as written.
+ * it shown as written. Don't pass HTML-escaped text, such as the result of t()
+ * with '@' or '%' placeholders: 'Tom & Jerry' would show as 'Tom &amp; Jerry'.
+ *
+ * Every value must be an array or a scalar, and every string valid UTF-8. When
+ * the annotations can't be encoded as JSON, Drexus logs a warning and draws the
+ * diagram without any annotations.
  *
  * Every user with the 'view nexus content model' permission can read the
  * annotations in the page source, so leave out secrets such as API keys.
