@@ -20,53 +20,94 @@ use PHPUnit\Framework\Attributes\Group;
 class RequirementsHooksUnitTest extends UnitTestCase {
 
   /**
-   * Tests the requirement with and without the library.
+   * Tests the requirement for each state of the library.
    *
-   * @param array<string, mixed> $structure
-   *   The Drupal root's files, in the vfsStream structure.
+   * @param array<string, mixed> $dist
+   *   The library's "dist" directory, in the vfsStream structure.
    * @param string $expected_value
    *   The expected requirement value.
    * @param \Drupal\Core\Extension\Requirement\RequirementSeverity $expected_severity
    *   The expected requirement severity.
-   * @param bool $expect_description
-   *   Whether the requirement is expected to carry install instructions.
+   * @param list<string> $expected_description
+   *   Substrings of the description, or none when no description is expected.
    */
   #[DataProvider('dataProviderRuntimeRequirements')]
-  public function testRuntimeRequirements(array $structure, string $expected_value, RequirementSeverity $expected_severity, bool $expect_description): void {
-    $root = vfsStream::setup('root', NULL, $structure);
+  public function testRuntimeRequirements(array $dist, string $expected_value, RequirementSeverity $expected_severity, array $expected_description = []): void {
+    $root = vfsStream::setup('root', NULL, ['libraries' => ['nexus' => ['dist' => $dist]]]);
 
-    $hooks = new RequirementsHooks($root->url());
-    $hooks->setStringTranslation($this->getStringTranslationStub());
+    $requirement = $this->requirement($root->url());
 
-    $requirements = $hooks->runtimeRequirements();
-
-    $this->assertSame(['drexus_nexus_library'], array_keys($requirements));
-
-    $requirement = $requirements['drexus_nexus_library'];
     $this->assertSame('Nexus library', (string) $requirement['title']);
     $this->assertSame($expected_value, (string) $requirement['value']);
     $this->assertSame($expected_severity, $requirement['severity']);
 
-    if (!$expect_description) {
+    if ($expected_description === []) {
       $this->assertArrayNotHasKey('description', $requirement);
 
       return;
     }
 
-    $this->assertStringContainsString('/libraries/nexus/dist/nexus.js', (string) $requirement['description']);
-    $this->assertStringContainsString('https://github.com/drevops/nexus/releases', (string) $requirement['description']);
+    foreach ($expected_description as $substring) {
+      $this->assertStringContainsString($substring, (string) $requirement['description']);
+    }
   }
 
   /**
    * Provides data for testing the requirement.
    */
   public static function dataProviderRuntimeRequirements(): array {
+    $files = ['nexus.js' => '', 'nexus.css' => ''];
+    $js = '/libraries/nexus/dist/nexus.js';
+    $css = '/libraries/nexus/dist/nexus.css';
+    $releases = 'https://github.com/drevops/nexus/releases';
+    $unknown = 'Installed, version unknown';
+
     return [
-      'library installed' => [['libraries' => ['nexus' => ['dist' => ['nexus.js' => '', 'nexus.css' => '']]]], 'Installed', RequirementSeverity::OK, FALSE],
-      'no libraries directory' => [[], 'Not installed', RequirementSeverity::Warning, TRUE],
-      'library without the embed script' => [['libraries' => ['nexus' => ['index.html' => '']]], 'Not installed', RequirementSeverity::Warning, TRUE],
-      'embed script path is a directory' => [['libraries' => ['nexus' => ['dist' => ['nexus.js' => []]]]], 'Not installed', RequirementSeverity::Warning, TRUE],
+      'no files' => [[], 'Not installed', RequirementSeverity::Warning, [$js, $css, $releases]],
+      'no embed script' => [['nexus.css' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$js, $releases]],
+      'no stylesheet' => [['nexus.js' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$css, $releases]],
+      'embed script is a directory' => [['nexus.js' => [], 'nexus.css' => ''], 'Incomplete', RequirementSeverity::Warning, [$js]],
+      'minimum version' => [$files + ['version.txt' => "1.2.0\n"], '1.2.0', RequirementSeverity::OK],
+      'newer version' => [$files + ['version.txt' => '1.10.0'], '1.10.0', RequirementSeverity::OK],
+      'older version' => [$files + ['version.txt' => '1.1.0'], '1.1.0', RequirementSeverity::Warning, ['1.2.0', $releases]],
+      'pre-release of the minimum' => [$files + ['version.txt' => '1.2.0-rc.1'], '1.2.0-rc.1', RequirementSeverity::Warning, ['1.2.0']],
+      'no version file' => [$files, $unknown, RequirementSeverity::Info],
+      'version path is a directory' => [$files + ['version.txt' => []], $unknown, RequirementSeverity::Info],
+      'empty version file' => [$files + ['version.txt' => ''], $unknown, RequirementSeverity::Info],
+      'unstamped version' => [$files + ['version.txt' => 'dev'], $unknown, RequirementSeverity::Info],
+      'markup in the version file' => [$files + ['version.txt' => '1.2.0<script>'], $unknown, RequirementSeverity::Info],
+      'oversized version file' => [$files + ['version.txt' => str_repeat('1', 100) . '.0.0'], $unknown, RequirementSeverity::Info],
     ];
+  }
+
+  /**
+   * Tests that a version file without read access gives an unknown version.
+   */
+  public function testRuntimeRequirementsUnreadableVersionFile(): void {
+    $root = vfsStream::setup('root', NULL, ['libraries' => ['nexus' => ['dist' => ['nexus.js' => '', 'nexus.css' => '', 'version.txt' => '1.2.0']]]]);
+    $root->getChild('libraries/nexus/dist/version.txt')->chmod(0000);
+
+    $requirement = $this->requirement($root->url());
+
+    $this->assertSame('Installed, version unknown', (string) $requirement['value']);
+    $this->assertSame(RequirementSeverity::Info, $requirement['severity']);
+  }
+
+  /**
+   * Returns the library requirement for a Drupal root.
+   *
+   * @return array<string, mixed>
+   *   The requirement.
+   */
+  protected function requirement(string $root): array {
+    $hooks = new RequirementsHooks($root);
+    $hooks->setStringTranslation($this->getStringTranslationStub());
+
+    $requirements = $hooks->runtimeRequirements();
+
+    $this->assertSame(['drexus_nexus_library'], array_keys($requirements));
+
+    return $requirements['drexus_nexus_library'];
   }
 
 }
