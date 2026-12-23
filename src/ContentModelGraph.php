@@ -12,7 +12,7 @@ namespace Drupal\drexus;
  * leaves out references with no target bundles, which Nexus draws to an "Any"
  * placeholder.
  *
- * @see https://github.com/drevops/nexus/blob/1.2.0/src/parser.js
+ * @see https://github.com/drevops/nexus/blob/1.3.0/src/parser.js
  */
 class ContentModelGraph {
 

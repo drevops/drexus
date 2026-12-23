@@ -62,7 +62,7 @@ drush pm:install drexus
 2. Grant the **View the content model diagram** permission to the roles that need the diagram, at `/admin/people/permissions`.
 3. Open **Reports > Content model** at `/admin/reports/nexus`.
 
-Drexus has no settings page. Check the library at **Reports > Status report**, at `/admin/reports/status`. It warns when `nexus.js` or `nexus.css` is missing, or when `dist/version.txt` states a version older than 1.2.0. Nexus releases up to 1.2.0 don't ship that file, so the report shows **Installed, version unknown** for them. No Nexus release triggers the version warning until Drexus's minimum is newer than the first release that ships the file.
+Drexus has no settings page. Check the library at **Reports > Status report**, at `/admin/reports/status`. It warns when `nexus.js` or `nexus.css` is missing, or when the installed Nexus is older than 1.3.0.
 
 ### Install the Nexus library
 
@@ -73,7 +73,7 @@ Drexus loads Nexus from `/libraries/nexus/dist/nexus.js` and doesn't ship it. Pi
 
 #### Install with Drush
 
-The command installs Nexus 1.2.0, the release that this version of Drexus pins. It downloads the archive from GitHub over HTTPS and extracts it only when its SHA-256 checksum matches the one in the module. To install the library:
+The command installs Nexus 1.3.0, the release that this version of Drexus pins. It downloads the archive from GitHub over HTTPS and extracts it only when its SHA-256 checksum matches the one in the module. To install the library:
 
 ```bash
 drush drexus:install-library
@@ -111,12 +111,12 @@ Composer puts the library where your `composer.json` maps `type:drupal-library`.
         "type": "package",
         "package": {
             "name": "drevops/nexus",
-            "version": "1.2.0",
+            "version": "1.3.0",
             "type": "drupal-library",
             "dist": {
                 "type": "tar",
-                "url": "https://github.com/drevops/nexus/releases/download/1.2.0/nexus-1.2.0.tar.gz",
-                "shasum": "ce176af0f730c226b3b900c39ef76fff9e1dc7e6"
+                "url": "https://github.com/drevops/nexus/releases/download/1.3.0/nexus-1.3.0.tar.gz",
+                "shasum": "cb5ee0eb79e8f020bfccc09866fb88c495295c4e"
             }
         }
     }
@@ -127,14 +127,14 @@ Composer puts the library where your `composer.json` maps `type:drupal-library`.
 2. Require the library:
 
     ```bash
-    composer require drevops/nexus:1.2.0
+    composer require drevops/nexus:1.3.0
     ```
 
     Confirm that `libraries/nexus/dist/nexus.js` exists in your docroot.
 
 #### Install by hand
 
-Download `nexus-1.2.0.tar.gz` from [Nexus releases](https://github.com/drevops/nexus/releases) and extract it into `libraries/nexus` in your docroot.
+Download `nexus-1.3.0.tar.gz` from [Nexus releases](https://github.com/drevops/nexus/releases) and extract it into `libraries/nexus` in your docroot.
 
 ## Config source
 

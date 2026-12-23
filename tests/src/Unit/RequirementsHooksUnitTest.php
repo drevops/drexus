@@ -73,21 +73,21 @@ class RequirementsHooksUnitTest extends UnitTestCase {
 
     return [
       'no files' => [[], 'Not installed', RequirementSeverity::Warning, [$js, $css, $releases, $drush, $dr]],
-      'no embed script' => [['nexus.css' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$js, $releases, $drush, $dr], [$css]],
-      'no stylesheet' => [['nexus.js' => '', 'version.txt' => '1.2.0'], 'Incomplete', RequirementSeverity::Warning, [$css, $releases], [$js]],
+      'no embed script' => [['nexus.css' => '', 'version.txt' => '1.3.0'], 'Incomplete', RequirementSeverity::Warning, [$js, $releases, $drush, $dr], [$css]],
+      'no stylesheet' => [['nexus.js' => '', 'version.txt' => '1.3.0'], 'Incomplete', RequirementSeverity::Warning, [$css, $releases], [$js]],
       'embed script is a directory' => [['nexus.js' => [], 'nexus.css' => ''], 'Incomplete', RequirementSeverity::Warning, [$js], [$css]],
-      'minimum version' => [$files + ['version.txt' => "1.2.0\n"], '1.2.0', RequirementSeverity::OK],
+      'minimum version' => [$files + ['version.txt' => "1.3.0\n"], '1.3.0', RequirementSeverity::OK],
       'newer version' => [$files + ['version.txt' => '1.10.0'], '1.10.0', RequirementSeverity::OK],
-      'older version' => [$files + ['version.txt' => '1.1.0'], '1.1.0', RequirementSeverity::Warning, ['1.2.0', $releases, $drush, $dr]],
-      'pre-release of the minimum' => [$files + ['version.txt' => '1.2.0-rc.1'], '1.2.0-rc.1', RequirementSeverity::Warning, ['1.2.0']],
-      'numeric pre-release of the minimum' => [$files + ['version.txt' => '1.2.0-1'], '1.2.0-1', RequirementSeverity::Warning, ['1.2.0']],
-      'pre-release of a newer version' => [$files + ['version.txt' => '1.3.0-rc.1'], '1.3.0-rc.1', RequirementSeverity::OK],
-      'text past the read limit' => [$files + ['version.txt' => '1.2.0' . str_repeat(' ', 59) . 'garbage'], $unknown, RequirementSeverity::Info],
-      'no version file' => [$files, $unknown, RequirementSeverity::Info],
-      'version path is a directory' => [$files + ['version.txt' => []], $unknown, RequirementSeverity::Info],
+      'older version' => [$files + ['version.txt' => '1.2.0'], '1.2.0', RequirementSeverity::Warning, ['1.3.0', $releases, $drush, $dr]],
+      'pre-release of the minimum' => [$files + ['version.txt' => '1.3.0-rc.1'], '1.3.0-rc.1', RequirementSeverity::Warning, ['1.3.0']],
+      'numeric pre-release of the minimum' => [$files + ['version.txt' => '1.3.0-1'], '1.3.0-1', RequirementSeverity::Warning, ['1.3.0']],
+      'pre-release of a newer version' => [$files + ['version.txt' => '1.4.0-rc.1'], '1.4.0-rc.1', RequirementSeverity::OK],
+      'text past the read limit' => [$files + ['version.txt' => '1.3.0' . str_repeat(' ', 59) . 'garbage'], $unknown, RequirementSeverity::Info],
+      'no version file' => [$files, 'Older than 1.3.0', RequirementSeverity::Warning, ['1.3.0', $releases, $drush, $dr]],
+      'version path is a directory' => [$files + ['version.txt' => []], 'Older than 1.3.0', RequirementSeverity::Warning, ['1.3.0']],
       'empty version file' => [$files + ['version.txt' => ''], $unknown, RequirementSeverity::Info],
       'unstamped version' => [$files + ['version.txt' => 'dev'], $unknown, RequirementSeverity::Info],
-      'markup in the version file' => [$files + ['version.txt' => '1.2.0<script>'], $unknown, RequirementSeverity::Info],
+      'markup in the version file' => [$files + ['version.txt' => '1.3.0<script>'], $unknown, RequirementSeverity::Info],
       'oversized version file' => [$files + ['version.txt' => str_repeat('1', 100) . '.0.0'], $unknown, RequirementSeverity::Info],
     ];
   }
@@ -128,7 +128,7 @@ class RequirementsHooksUnitTest extends UnitTestCase {
    * Tests that a version file without read access gives an unknown version.
    */
   public function testRuntimeRequirementsUnreadableVersionFile(): void {
-    $root = vfsStream::setup('root', NULL, ['libraries' => ['nexus' => ['dist' => ['nexus.js' => '', 'nexus.css' => '', 'version.txt' => '1.2.0']]]]);
+    $root = vfsStream::setup('root', NULL, ['libraries' => ['nexus' => ['dist' => ['nexus.js' => '', 'nexus.css' => '', 'version.txt' => '1.3.0']]]]);
     $root->getChild('libraries/nexus/dist/version.txt')->chmod(0000);
 
     $requirement = $this->requirement($root->url());
