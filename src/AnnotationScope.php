@@ -166,7 +166,7 @@ class AnnotationScope {
         return FALSE;
       }
 
-      // The id of a bundle has a dot. Any other id is of no known node.
+      // The id of a bundle has a dot. Any other id belongs to no known node.
       $elsewhere = $elsewhere || str_contains($bundle_id, '.');
     }
 

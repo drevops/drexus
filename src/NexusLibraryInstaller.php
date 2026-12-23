@@ -111,7 +111,7 @@ class NexusLibraryInstaller {
     }
 
     if (!$has_libraries) {
-      // Fails, as it should, when the directory is not empty.
+      // Fails by design when the directory is not empty.
       @rmdir($libraries);
     }
 
