@@ -44,7 +44,7 @@
 
 .drexus-layout ~ .drexus-diagram {
   /* The form takes 1 more row above the diagram. */
-  height: calc(100dvh - 21rem);
+  height: calc(100dvh - 24rem);
 }
 
 .drexus-depth ~ .drexus-diagram {

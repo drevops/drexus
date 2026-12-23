@@ -209,7 +209,7 @@ Nexus arranges the diagram by itself. To keep your own arrangement, you need the
 2. Drag the bundles and fields to where you want them.
 3. Click **Save layout** above the diagram. The page reloads with a message that the layout has been saved.
 
-The saved layout applies to everyone who views the **Active** diagram, the **Sync** diagram or the comparison. The [diagram of 1 bundle](#diagram-of-1-bundle) keeps the arrangement of Nexus. When the content model changes, Nexus finds a place for each new bundle and field, and the others stay where you saved them.
+The saved layout applies to everyone who views the **Active** or **Sync** diagram. A comparison starts from it too, but Nexus rearranges the diagram when the import would add a field to an existing bundle. The [diagram of 1 bundle](#diagram-of-1-bundle) keeps the arrangement of Nexus. When the content model changes, Nexus finds a place for each new bundle and field, and the others stay where you saved them.
 
 To return to the arrangement of Nexus, click **Reset layout** and confirm. Drexus stores the layout in the site's database, so a config export leaves it out. Uninstalling Drexus deletes it.
 
