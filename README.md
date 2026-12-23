@@ -278,7 +278,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 
 ## Security
 
-The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. The permission covers the config sync directory too, which can hold a content model that isn't live yet. The **Save the content model diagram layout** permission lets a role change the arrangement of the diagram for every viewer. Drexus accepts only node ids and coordinates for it. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. The dependencies, own UUIDs and third-party settings of config objects stay on the server. A field's default value reaches the page whole, so it can hold the UUID of the content that it points to. The annotations that modules add reach the page too, so keep secrets such as API keys out of them. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes. It shows any HTML in an annotation as text.
+The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. The permission covers the config sync directory too, which can hold a content model that isn't live yet.
+
+The **Save the content model diagram layout** permission lets a role change the arrangement of the diagram for every viewer. Drexus accepts only node ids and coordinates for it.
+
+Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. The dependencies, own UUIDs and third-party settings of config objects stay on the server. A field's default value reaches the page whole, so it can hold the UUID of the content that it points to. The annotations that modules add reach the page too, so keep secrets such as API keys out of them.
+
+Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes. It shows any HTML in an annotation as text.
 
 The `drexus:install-library` command is the only part of Drexus that downloads anything, and no page or form can start it. It accepts only the Nexus release that Drexus pins.
 

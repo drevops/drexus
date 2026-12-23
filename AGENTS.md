@@ -63,8 +63,8 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 ## Project Structure
 
 **Key Directories:**
-- `src/` - Extension source code (controller, content model classes, hooks, commands and the library installer)
-- `tests/src/` - PHPUnit tests (Unit/, Kernel/, Functional/)
+- `src/` - Extension source code (controller, forms, content model classes, hooks, commands and the library installer)
+- `tests/src/` - PHPUnit tests (Unit/, Kernel/, Functional/, FunctionalJavascript/) and the traits they share (Traits/)
 - `build/` - Assembled Drupal codebase (symlinked extension)
 - `vendor/` - The installed `drevops/eddy-tooling` package, whose commands (`vendor/bin/eddy-*`) assemble, start, provision and deploy the extension. Not committed and not part of the extension
 - `scripts/eddy-tooling` - Installs the tooling package into `vendor/`, from the releases that the constraint in `scripts/.eddy-tooling-version` allows, and records the newest release there when the file is missing. The command wrappers and CI run it before the tooling commands
@@ -95,14 +95,14 @@ To pin a newer Nexus release, follow these steps:
 5. Compare the file extensions in the new archive with `NexusLibrary::EXTENSIONS`. Add an extension only when the release needs it, because the installer rejects an archive with any other file.
 6. Run `ahoy assemble`, so the tests use the new library. Then run `ahoy start` and `ahoy provision`, because `assemble` replaces the site.
 7. Run `ahoy drush drexus:install-library --replace`, because no test covers `SHA256` or the content of the real archive. The installer's tar reader also rejects long-name headers, pax headers and paths over 100 bytes. When it rejects the archive for its headers or paths, extend `NexusLibraryInstaller::readEntries()`.
-8. Compare the keys that `src/parser.js` reads in the new release with `ContentModelReader::KEYS`. Add each new key to the constant and its tests. The page drops an unlisted key, so the diagram misses it without an error. Then compare how `src/parser.js` resolves reference targets with `src/ContentModelGraph.php`, so the diagram of 1 bundle keeps the references of the full diagram.
+8. Compare the keys that `src/parser.js` reads in the new release with `ContentModelReader::KEYS`. Add each new key to the constant and its tests. The page drops an unlisted key, so the diagram misses it without an error. Then compare how `src/parser.js` resolves reference targets with `src/ContentModelGraph.php`, so the diagram of 1 bundle keeps the references of the full diagram. Set the version in the `@see` link of that class to the new release.
 9. Compare the top-level keys that `src/annotations.js` reads with the list in `DiagramController::annotations()`, which drops every other key. Add each new key to the list, its tests and `drexus.api.php`. Leave `title` out, because the controller sets the diagram's title.
 10. Check invariant I12 in `THREAT-MODEL.md` against the new release's source, because it states how Nexus escapes text.
 11. Run `ahoy test`. `tests/src/Unit/NexusLibraryUnitTest.php` fails when the pinned versions differ.
 
 ## Environment Variables
 
-- `DRUPAL_VERSION` - Target Drupal version (e.g., `11`, `12`, `11.4.0`, `12@beta`). Defaults to the highest major in the `core_version_requirement` of the `.info.yml` file that has a stable release
+- `DRUPAL_VERSION` - Target Drupal version (such as `11`, `12`, `11.4.0`, `12@beta`). Defaults to the highest major in the `core_version_requirement` of the `.info.yml` file that has a stable release
 - `WEBSERVER_HOST` - Development server host (default: localhost)
 - `WEBSERVER_PORT` - Development server port. Auto-discovered from range 8000-8099 and written to `.env` if not already set
 - `WEBDRIVER_BACKEND` - FunctionalJavascript WebDriver backend: `chromedriver` (default, drives the locally installed Chrome with no Docker) or `selenium` (Docker container)
@@ -142,7 +142,7 @@ To change a file, run `ahoy eject <file>` to copy the tooling's version into the
 
 - **GitHub Actions**: `.github/workflows/test.yml` and deployment
 - **Matrix testing**:
-  - Drupal 11 on PHP 8.3-8.5
+  - Drupal 11 on PHP 8.3 and 8.5
   - Drupal 12 on PHP 8.5
 - **Automated deployment**: Mirror to Drupal.org after CI passes, for branches and for version tags on the default branch and the major branches. Version tags deploy through the `release` environment, with required reviewers, and the default branch and the `.x` branches through `canary`. Both environments hold the `DEPLOY_*` secrets and allow only the default branch and the major branches, so pull request jobs can't read them
 - **Audit**: `.github/workflows/audit.yml` uploads OpenSSF Scorecard, CodeQL and Semgrep results to code scanning
@@ -169,12 +169,12 @@ When `vendor/` has no such file, such as in a fresh clone, run `ahoy info` first
 
 ### Updating the scaffold
 
-When the user asks to update this project's scaffold (e.g. "update scaffold" or "update Eddy"), follow `vendor/drevops/eddy-tooling/skills/update-consumer-eddy/SKILL.md`.
+When the user asks to update this project's scaffold (for example, "update scaffold" or "update Eddy"), follow `vendor/drevops/eddy-tooling/skills/update-consumer-eddy/SKILL.md`.
 
 ### README
 
-When the user asks to write, fill in or restructure the README (e.g. "update the README"), follow `vendor/drevops/eddy-tooling/skills/update-readme/SKILL.md`. It fills in each section from the extension's code, in the structure that the Drupal.org project page copies.
+When the user asks to write, fill in or restructure the README (for example, "update the README"), follow `vendor/drevops/eddy-tooling/skills/update-readme/SKILL.md`. It fills in each section from the extension's code, in the structure that the Drupal.org project page copies.
 
 ### Drupal.org project page
 
-When the user asks to write or update the extension's Drupal.org project page (e.g. "update the Drupal.org project page"), follow `vendor/drevops/eddy-tooling/skills/create-drupalorg-project-page/SKILL.md`. It copies the README into the page body and writes it to `.artifacts/drupalorg-project-page.html` for you to paste into the project's description on Drupal.org.
+When the user asks to write or update the extension's Drupal.org project page (for example, "update the Drupal.org project page"), follow `vendor/drevops/eddy-tooling/skills/create-drupalorg-project-page/SKILL.md`. It copies the README into the page body and writes it to `.artifacts/drupalorg-project-page.html` for you to paste into the project's description on Drupal.org.

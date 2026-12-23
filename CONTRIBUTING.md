@@ -206,6 +206,7 @@ ahoy test-unit                    # Run Unit tests
 ahoy test-kernel                  # Run Kernel tests
 ahoy test-functional              # Run Functional tests
 ahoy test-functional-javascript   # Run FunctionalJavascript tests
+ahoy test-javascript              # Run Jest tests in js/drexus.test.js
 ```
 
 ### Running FunctionalJavascript tests
