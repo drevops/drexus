@@ -14,12 +14,12 @@ final class NexusLibrary {
   /**
    * The Nexus version that the module installs.
    */
-  public const string VERSION = '1.2.0';
+  public const string VERSION = '1.3.0';
 
   /**
    * The SHA-256 digest of the release archive of the installed version.
    */
-  public const string SHA256 = '5a3fa97785b7640d0e5c40a78ed6a413dbca5fdb4e0381fcec6a225d7b1f5516';
+  public const string SHA256 = 'dedd5aee0275423c9665922dddc2abb550110d34a2b1e5da5c5e82436087dc5f';
 
   /**
    * The address of the Nexus releases.
@@ -34,7 +34,7 @@ final class NexusLibrary {
   /**
    * The lowest Nexus version that Drexus supports.
    */
-  public const string MINIMUM_VERSION = '1.2.0';
+  public const string MINIMUM_VERSION = '1.3.0';
 
   /**
    * The directory of the library, relative to the Drupal root.

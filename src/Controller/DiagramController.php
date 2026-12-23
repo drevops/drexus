@@ -11,6 +11,9 @@ use Drupal\Core\Url;
 use Drupal\drexus\AnnotationScope;
 use Drupal\drexus\ContentModelGraph;
 use Drupal\drexus\ContentModelReader;
+use Drupal\drexus\DiagramLayout;
+use Drupal\drexus\EditLinks;
+use Drupal\drexus\Form\SaveLayoutForm;
 use Drupal\drexus\NexusLibrary;
 use Drupal\drexus\SettingsJson;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -48,6 +51,11 @@ class DiagramController extends ControllerBase {
   protected const SOURCE_SYNC = 'sync';
 
   /**
+   * The value of the query parameter that compares both sources.
+   */
+  protected const SOURCE_COMPARE = 'compare';
+
+  /**
    * The query parameter that selects the depth of a bundle's diagram.
    */
   protected const DEPTH_PARAMETER = 'depth';
@@ -67,6 +75,10 @@ class DiagramController extends ControllerBase {
    *
    * @param \Drupal\drexus\ContentModelReader $reader
    *   The content model reader.
+   * @param \Drupal\drexus\EditLinks $editLinks
+   *   The links to the edit forms.
+   * @param \Drupal\drexus\DiagramLayout $diagramLayout
+   *   The saved layout.
    * @param \Drupal\Core\Theme\ThemeManagerInterface $themeManager
    *   The theme manager.
    * @param string $root
@@ -74,6 +86,8 @@ class DiagramController extends ControllerBase {
    */
   public function __construct(
     protected ContentModelReader $reader,
+    protected EditLinks $editLinks,
+    protected DiagramLayout $diagramLayout,
     protected ThemeManagerInterface $themeManager,
     protected string $root,
   ) {}
@@ -84,6 +98,8 @@ class DiagramController extends ControllerBase {
   public static function create(ContainerInterface $container): static {
     return new static(
       $container->get(ContentModelReader::class),
+      $container->get(EditLinks::class),
+      $container->get(DiagramLayout::class),
       $container->get('theme.manager'),
       (string) $container->getParameter('app.root'),
     );
@@ -100,11 +116,14 @@ class DiagramController extends ControllerBase {
    */
   public function diagram(Request $request): array {
     $sync = $this->isSync($request);
+    $compare = $this->isCompare($request);
+    $compare_url = Url::fromRoute('drexus.diagram', [], ['query' => [self::SOURCE_PARAMETER => self::SOURCE_COMPARE]]);
 
     $build = [
       'switch' => $this->linkList('drexus-source', $this->t('Config source'), [
-        'active' => $this->link($this->t('Active'), $this->fullUrl(FALSE), !$sync),
+        'active' => $this->link($this->t('Active'), $this->fullUrl(FALSE), !$sync && !$compare),
         'sync' => $this->link($this->t('Sync'), $this->fullUrl(TRUE), $sync),
+        'compare' => $this->link($this->t('Compare with sync'), $compare_url, $compare),
       ]),
     ] + $this->page();
 
@@ -116,8 +135,44 @@ class DiagramController extends ControllerBase {
       return $build;
     }
 
-    $build['source'] = $this->sourceMessage($sync);
-    $build['diagram'] = $this->diagramElement($config, $this->diagramTitle($sync), $this->annotations());
+    $settings = [];
+
+    if ($compare) {
+      $later_config = $this->reader->read(TRUE);
+
+      if ($later_config instanceof TranslatableMarkup) {
+        $build['source'] = $this->message('error', $later_config);
+
+        return $build;
+      }
+
+      $settings['compare'] = ['config' => $later_config, 'title' => (string) $this->t('Sync directory')];
+      $build['source'] = [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => $this->t('This compares the active config with the config sync directory. The diagram marks what a config import would add, change and remove.'),
+      ];
+    }
+    else {
+      $build['source'] = $this->sourceMessage($sync);
+    }
+
+    if (!$sync && !$compare && $this->currentUser()->hasPermission('save nexus diagram layout')) {
+      $build['layout'] = $this->formBuilder()->getForm(SaveLayoutForm::class);
+    }
+
+    $layout = $this->diagramLayout->load();
+
+    if ($layout !== []) {
+      // Nexus rejects a JSON array, which an array with numeric ids can become.
+      $settings['layout'] = (object) $layout;
+    }
+
+    if (!$sync) {
+      $settings += $this->linkSettings($config);
+    }
+
+    $build['diagram'] = $this->diagramElement($config, $this->diagramTitle($sync), $this->annotations(), $settings);
 
     return $build;
   }
@@ -204,7 +259,9 @@ class DiagramController extends ControllerBase {
     }
 
     $build['depth'] = $this->linkList('drexus-depth', $this->t('Diagram depth'), $depth_links);
-    $build['diagram'] = $this->diagramElement($graph->configOf($ids), $this->diagramTitle($sync, $label), AnnotationScope::reduce($this->annotations(), $ids));
+    $reached_config = $graph->configOf($ids);
+    $settings = $sync ? [] : $this->linkSettings($reached_config);
+    $build['diagram'] = $this->diagramElement($reached_config, $this->diagramTitle($sync, $label), AnnotationScope::reduce($this->annotations(), $ids), $settings);
 
     return $build;
   }
@@ -213,8 +270,22 @@ class DiagramController extends ControllerBase {
    * Checks whether a request selects the sync directory.
    */
   protected function isSync(Request $request): bool {
+    return $this->source($request) === self::SOURCE_SYNC;
+  }
+
+  /**
+   * Checks whether a request compares the 2 sources.
+   */
+  protected function isCompare(Request $request): bool {
+    return $this->source($request) === self::SOURCE_COMPARE;
+  }
+
+  /**
+   * Returns the value of the source parameter, which can hold anything.
+   */
+  protected function source(Request $request): mixed {
     // InputBag::get() throws on an array value.
-    return ($request->query->all()[self::SOURCE_PARAMETER] ?? NULL) === self::SOURCE_SYNC;
+    return $request->query->all()[self::SOURCE_PARAMETER] ?? NULL;
   }
 
   /**
@@ -394,6 +465,19 @@ class DiagramController extends ControllerBase {
   }
 
   /**
+   * Returns the setting with the links to the edit forms of active config.
+   *
+   * @param array<string, array<string, mixed>> $config
+   *   The config on the diagram, keyed by config name.
+   *
+   * @return array<string, array<string, array{url: string, label: string}>>
+   *   The setting, or an empty array when the user can open no form.
+   */
+  protected function linkSettings(array $config): array {
+    return array_filter(['links' => $this->editLinks->links(array_keys($config))]);
+  }
+
+  /**
    * Returns the element that Nexus mounts into, with its settings.
    *
    * @param array<string, array<string, mixed>> $config
@@ -402,12 +486,14 @@ class DiagramController extends ControllerBase {
    *   The title of the diagram.
    * @param array<string, array<int|string, mixed>> $annotations
    *   The annotations.
+   * @param array<string, mixed> $extra
+   *   The 'compare', 'layout' and 'links' settings that apply.
    *
    * @return array<string, mixed>
    *   The render array.
    */
-  protected function diagramElement(array $config, string $title, array $annotations): array {
-    $settings = ['config' => $config, 'title' => $title, 'installCommand' => NexusLibrary::installCommand($this->root)];
+  protected function diagramElement(array $config, string $title, array $annotations, array $extra): array {
+    $settings = ['config' => $config, 'title' => $title, 'installCommand' => NexusLibrary::installCommand($this->root)] + $extra;
 
     if ($annotations !== []) {
       $settings['annotations'] = $annotations;

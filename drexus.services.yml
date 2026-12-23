@@ -1,5 +1,10 @@
+# cspell:ignore keyvalue
 services:
   Drupal\drexus\ContentModelReader:
     autowire: true
+  Drupal\drexus\DiagramLayout:
+    arguments: ['@keyvalue']
+  Drupal\drexus\EditLinks:
+    arguments: ['@entity_type.manager']
   Drupal\drexus\NexusLibraryInstaller:
     arguments: ['%app.root%', '@http_client']

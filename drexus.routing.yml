@@ -17,3 +17,13 @@ drexus.bundle_diagram:
     _permission: 'view nexus content model'
   options:
     _admin_route: TRUE
+
+drexus.reset_layout:
+  path: '/admin/reports/nexus/layout/reset'
+  defaults:
+    _form: '\Drupal\drexus\Form\ResetLayoutForm'
+    _title: 'Reset layout'
+  requirements:
+    _permission: 'view nexus content model,save nexus diagram layout'
+  options:
+    _admin_route: TRUE

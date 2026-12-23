@@ -5,6 +5,20 @@
 
 ((Drupal, drupalSettings, once) => {
   /**
+   * Shows an error message before an element.
+   *
+   * @param {HTMLElement} element  The element.
+   * @param {string}      text     The message text.
+   */
+  function showMessage(element, text) {
+    const message = document.createElement('div');
+    message.className = 'messages messages--error';
+    message.setAttribute('role', 'alert');
+    message.textContent = text;
+    element.before(message);
+  }
+
+  /**
    * Shows an error message in place of the diagram element.
    *
    * Nexus can leave an empty shadow root on the element after a failed mount,
@@ -14,11 +28,7 @@
    * @param {string}      text     The message text.
    */
   function showError(element, text) {
-    const message = document.createElement('div');
-    message.className = 'messages messages--error';
-    message.setAttribute('role', 'alert');
-    message.textContent = text;
-    element.before(message);
+    showMessage(element, text);
     element.hidden = true;
   }
 
@@ -43,6 +53,73 @@
     return dark ? 'dark' : 'light';
   }
 
+  /**
+   * Returns the options that Nexus takes from the settings of the page.
+   *
+   * @param {Object} settings  The settings of the module.
+   * @return {Object} The options of Nexus.mount().
+   */
+  function mountOptions(settings) {
+    const options = { config: settings.config, title: settings.title };
+    const theme = pageTheme(settings.darkModeClasses);
+
+    if (theme) {
+      options.theme = theme;
+    }
+
+    ['annotations', 'layout', 'links'].forEach((name) => {
+      if (settings[name]) {
+        options[name] = settings[name];
+      }
+    });
+
+    return options;
+  }
+
+  /**
+   * Compares the open diagram with the config that the settings hold.
+   *
+   * @param {Object} nexus     The mounted Nexus.
+   * @param {Object} settings  The settings of the module.
+   */
+  function compare(nexus, settings) {
+    const options = { title: settings.compare.title };
+
+    // Annotations add computed fields, which would count as removed.
+    if (settings.annotations) {
+      options.annotations = settings.annotations;
+    }
+
+    nexus.compareConfig(settings.compare.config, options);
+  }
+
+  /**
+   * Fills the form that saves the layout when it is submitted.
+   *
+   * @param {Object} nexus  The mounted Nexus.
+   */
+  function fillLayoutForm(nexus) {
+    const input = document.querySelector('[data-drexus-layout]');
+
+    if (!input) {
+      return;
+    }
+
+    input.form.addEventListener('submit', (event) => {
+      try {
+        input.value = JSON.stringify(nexus.getDocument().layout);
+      } catch (error) {
+        event.preventDefault();
+        showMessage(
+          input.form,
+          Drupal.t('The layout was not saved: @message', {
+            '@message': error.message,
+          }),
+        );
+      }
+    });
+  }
+
   Drupal.behaviors.drexus = {
     attach(context) {
       once('drexus', '[data-drexus-diagram]', context).forEach((element) => {
@@ -59,25 +136,22 @@
           return;
         }
 
-        const options = { config: settings.config, title: settings.title };
-        const theme = pageTheme(settings.darkModeClasses);
+        window.Nexus.mount(element, mountOptions(settings))
+          .then((nexus) => {
+            if (settings.compare) {
+              compare(nexus, settings);
+            }
 
-        if (theme) {
-          options.theme = theme;
-        }
-
-        if (settings.annotations) {
-          options.annotations = settings.annotations;
-        }
-
-        window.Nexus.mount(element, options).catch((error) => {
-          showError(
-            element,
-            Drupal.t('Nexus could not draw the content model: @message', {
-              '@message': error.message,
-            }),
-          );
-        });
+            fillLayoutForm(nexus);
+          })
+          .catch((error) => {
+            showError(
+              element,
+              Drupal.t('Nexus could not draw the content model: @message', {
+                '@message': error.message,
+              }),
+            );
+          });
       });
     },
   };

@@ -68,6 +68,11 @@ class RequirementsHooks {
       ];
     }
 
+    // Every supported release ships the version file.
+    if (!is_file($this->root . '/' . self::VERSION_PATH)) {
+      return $this->outdatedStatus($this->t('Older than @minimum', ['@minimum' => NexusLibrary::MINIMUM_VERSION]), $command);
+    }
+
     $version = $this->installedVersion();
 
     if ($version === NULL) {
@@ -78,22 +83,37 @@ class RequirementsHooks {
     }
 
     if ($this->isUnsupported($version)) {
-      return [
-        'value' => $version,
-        'description' => $this->t('Drexus supports Nexus %minimum or later. Run %drush or %dr, or replace the %dir directory with a newer <a href=":url">Nexus release</a>.', [
-          '%drush' => 'drush ' . $command,
-          '%dr' => 'vendor/bin/dr ' . $command,
-          '%minimum' => NexusLibrary::MINIMUM_VERSION,
-          '%dir' => '/' . NexusLibrary::DIRECTORY,
-          ':url' => NexusLibrary::RELEASES_URL,
-        ]),
-        'severity' => RequirementSeverity::Warning,
-      ];
+      return $this->outdatedStatus($version, $command);
     }
 
     return [
       'value' => $version,
       'severity' => RequirementSeverity::OK,
+    ];
+  }
+
+  /**
+   * Describes a library that is older than the supported minimum.
+   *
+   * @param string|\Stringable $value
+   *   The requirement's value.
+   * @param string $command
+   *   The console command that installs the library.
+   *
+   * @return array<string, mixed>
+   *   The requirement's value, severity and description.
+   */
+  protected function outdatedStatus(string|\Stringable $value, string $command): array {
+    return [
+      'value' => $value,
+      'description' => $this->t('Drexus supports Nexus %minimum or later. Run %drush or %dr, or replace the %dir directory with a newer <a href=":url">Nexus release</a>.', [
+        '%drush' => 'drush ' . $command,
+        '%dr' => 'vendor/bin/dr ' . $command,
+        '%minimum' => NexusLibrary::MINIMUM_VERSION,
+        '%dir' => '/' . NexusLibrary::DIRECTORY,
+        ':url' => NexusLibrary::RELEASES_URL,
+      ]),
+      'severity' => RequirementSeverity::Warning,
     ];
   }
 
@@ -121,7 +141,7 @@ class RequirementsHooks {
   protected function installedVersion(): ?string {
     $path = $this->root . '/' . self::VERSION_PATH;
 
-    if (!is_file($path) || !is_readable($path)) {
+    if (!is_readable($path)) {
       return NULL;
     }
 

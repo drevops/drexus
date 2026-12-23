@@ -115,6 +115,91 @@ describe('Drupal.behaviors.drexus', () => {
     );
   });
 
+  it('passes the saved layout and the links', () => {
+    window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
+    const layout = { 'node.article': { x: 1, y: 2 } };
+    const links = { 'node.article': { url: '/edit', label: 'Edit' } };
+    global.drupalSettings.drexus = { ...settings, layout, links };
+
+    Drupal.behaviors.drexus.attach(document);
+
+    expect(window.Nexus.mount.mock.calls[0][1]).toEqual({
+      config: settings.config,
+      title: 'My site',
+      layout,
+      links,
+    });
+  });
+
+  it.each([
+    ['without annotations', {}],
+    ['with annotations', { annotations: { nodes: [{ id: 'crm' }] } }],
+  ])('compares with the later config %s', async (_, extra) => {
+    const compareConfig = jest.fn();
+    const mounted = Promise.resolve({ compareConfig });
+    window.Nexus = { mount: jest.fn(() => mounted) };
+    const config = { 'node.type.page': { name: 'Page' } };
+    const compare = { config, title: 'Sync directory' };
+    global.drupalSettings.drexus = { ...settings, ...extra, compare };
+
+    Drupal.behaviors.drexus.attach(document);
+    await mounted;
+
+    expect(window.Nexus.mount.mock.calls[0][1].compare).toBeUndefined();
+    expect(compareConfig).toHaveBeenCalledTimes(1);
+    expect(compareConfig).toHaveBeenCalledWith(config, {
+      title: 'Sync directory',
+      ...extra,
+    });
+  });
+
+  describe('layout form', () => {
+    /**
+     * Mounts a diagram beside the form, submits the form and returns the event.
+     *
+     * @param {Function} getDocument  Returns the open diagram.
+     * @return {Promise<Event>} The submit event.
+     */
+    async function submit(getDocument) {
+      const mounted = Promise.resolve({ getDocument });
+      window.Nexus = { mount: jest.fn(() => mounted) };
+      document.body.innerHTML =
+        '<form><input type="hidden" data-drexus-layout></form><div data-drexus-diagram></div>';
+
+      Drupal.behaviors.drexus.attach(document);
+      await mounted;
+
+      const event = new Event('submit', { cancelable: true });
+      document.querySelector('form').dispatchEvent(event);
+
+      return event;
+    }
+
+    it('sends the layout of the open diagram', async () => {
+      const layout = { 'node.article': { x: 1, y: 2 } };
+      const event = await submit(() => ({ title: 'My site', layout }));
+
+      expect(event.defaultPrevented).toBe(false);
+      expect(document.querySelector('[data-drexus-layout]').value).toBe(
+        JSON.stringify(layout),
+      );
+    });
+
+    it('sends nothing when Nexus has no document to give', async () => {
+      const event = await submit(() => {
+        throw new Error('A comparison is open.');
+      });
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.querySelector('[role="alert"]').textContent).toBe(
+        'The layout was not saved: A comparison is open.',
+      );
+      expect(document.querySelector('[data-drexus-diagram]').hidden).toBe(
+        false,
+      );
+    });
+  });
+
   it('mounts Nexus once when the behavior attaches again', () => {
     window.Nexus = { mount: jest.fn(() => Promise.resolve({})) };
 
