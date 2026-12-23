@@ -12,10 +12,13 @@ use Drupal\Core\Extension\Extension;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Logger\LoggerChannelInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Theme\ActiveTheme;
 use Drupal\Core\Theme\ThemeManagerInterface;
 use Drupal\drexus\ContentModelReader;
 use Drupal\drexus\Controller\DiagramController;
+use Drupal\drexus\DiagramLayout;
+use Drupal\drexus\EditLinks;
 use Drupal\drexus\SettingsJson;
 use Drupal\Tests\UnitTestCase;
 use org\bovigo\vfs\vfsStream;
@@ -128,6 +131,81 @@ class DiagramControllerUnitTest extends UnitTestCase {
       'array' => [['source' => ['sync']], FALSE],
       'other parameter' => [['config' => 'sync'], FALSE],
     ];
+  }
+
+  /**
+   * Tests the comparison of the active config with the sync directory.
+   */
+  public function testCompare(): void {
+    $this->setUpContainer();
+
+    $build = $this->controller($this->mockStorage(self::MODEL), fn(): StorageInterface => $this->mockStorage(self::CHAIN))->diagram(new Request(['source' => 'compare']));
+
+    $settings = $build['diagram']['#attached']['drupalSettings']['drexus'];
+    $this->assertSame(self::MODEL, $settings['config']);
+    $this->assertSame('My site', $settings['title']);
+    $this->assertEquals(['config' => self::CHAIN, 'title' => 'Sync directory'], $settings['compare']);
+    $this->assertStringContainsString('compares the active config with the config sync directory', (string) $build['source']['#value']);
+
+    $links = $build['switch']['links']['#links'];
+    $this->assertSame([[], [], ['aria-current' => 'page']], array_column($links, 'attributes'));
+    $this->assertSame(['source' => 'compare'], $links['compare']['url']->getOption('query'));
+  }
+
+  /**
+   * Tests that a source with no model gives a message and no comparison.
+   *
+   * @param array<string, array<string, mixed>> $active
+   *   The active config.
+   * @param array<string, array<string, mixed>>|null $sync
+   *   The config in the sync directory, or NULL for an undefined directory.
+   * @param string $expected
+   *   The expected message.
+   */
+  #[DataProvider('dataProviderCompareProblems')]
+  public function testCompareProblems(array $active, ?array $sync, string $expected): void {
+    $this->setUpContainer();
+
+    $sync_storage = fn(): StorageInterface => $sync === NULL ? throw new ConfigDirectoryNotDefinedException('Not defined') : $this->mockStorage($sync);
+    $build = $this->controller($this->mockStorage($active), $sync_storage)->diagram(new Request(['source' => 'compare']));
+
+    $this->assertStringContainsString($expected, (string) $build['source']['#message_list']['error'][0]);
+    $this->assertArrayNotHasKey('diagram', $build);
+    $this->assertSame(['aria-current' => 'page'], $build['switch']['links']['#links']['compare']['attributes']);
+  }
+
+  /**
+   * Provides data for testing a comparison with no model on 1 side.
+   */
+  public static function dataProviderCompareProblems(): array {
+    return [
+      'empty active config' => [[], self::MODEL, 'The site has no content model config.'],
+      'empty sync directory' => [self::MODEL, [], 'The config sync directory is missing, cannot be read or has no content model config.'],
+      'undefined sync directory' => [self::MODEL, NULL, 'The site has no config sync directory.'],
+    ];
+  }
+
+  /**
+   * Tests that the page of 1 bundle has no comparison.
+   */
+  public function testBundleCompare(): void {
+    $this->setUpContainer();
+
+    $build = $this->controller($this->mockStorage(self::MODEL), fn(): StorageInterface => $this->mockStorage(self::CHAIN))->bundleDiagram(new Request(['source' => 'compare']), 'node', 'article');
+
+    $this->assertArrayNotHasKey('compare', $build['diagram']['#attached']['drupalSettings']['drexus']);
+    $this->assertSame(['active', 'sync'], array_keys($build['switch']['links']['#links']));
+  }
+
+  /**
+   * Tests that a layout with numeric ids stays a JSON object.
+   */
+  public function testLayoutWithNumericIds(): void {
+    $this->setUpContainer();
+
+    $build = $this->controller($this->mockStorage(self::MODEL), layout: [['x' => 1, 'y' => 2]])->diagram(new Request());
+
+    $this->assertSame('{"0":{"x":1,"y":2}}', json_encode($build['diagram']['#attached']['drupalSettings']['drexus']['layout']));
   }
 
   /**
@@ -318,11 +396,15 @@ class DiagramControllerUnitTest extends UnitTestCase {
    *   The Drupal root.
    * @param \Drupal\Core\Logger\LoggerChannelFactoryInterface|null $logger_factory
    *   The logger factory, or NULL when the test checks no log.
+   * @param array<int|string, array<string, int>> $layout
+   *   The saved layout.
    */
-  protected function controller(StorageInterface $active, ?\Closure $sync_storage = NULL, ?ThemeManagerInterface $theme_manager = NULL, string $root = '/nonexistent', ?LoggerChannelFactoryInterface $logger_factory = NULL): DiagramController {
+  protected function controller(StorageInterface $active, ?\Closure $sync_storage = NULL, ?ThemeManagerInterface $theme_manager = NULL, string $root = '/nonexistent', ?LoggerChannelFactoryInterface $logger_factory = NULL, array $layout = []): DiagramController {
+    $diagram_layout = $this->createMock(DiagramLayout::class);
+    $diagram_layout->method('load')->willReturn($layout);
     $logger_factory ??= $this->createMock(LoggerChannelFactoryInterface::class);
     $reader = new ContentModelReader($active, $sync_storage ?? $this->unusedSyncStorage(), $logger_factory);
-    $controller = new DiagramController($reader, $theme_manager ?? $this->mockThemeManager('stark'), $root);
+    $controller = new DiagramController($reader, $this->createMock(EditLinks::class), $diagram_layout, $theme_manager ?? $this->mockThemeManager('stark'), $root);
     $controller->setLoggerFactory($logger_factory);
 
     return $controller;
@@ -688,6 +770,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
    */
   protected function setUpContainer(?ModuleHandlerInterface $module_handler = NULL): void {
     $container = new ContainerBuilder();
+    $container->set('current_user', $this->createMock(AccountInterface::class));
     $container->set('config.factory', $this->getConfigFactoryStub(['system.site' => ['name' => 'My site']]));
     $container->set('module_handler', $module_handler ?? $this->createMock(ModuleHandlerInterface::class));
     $container->set('string_translation', $this->getStringTranslationStub());

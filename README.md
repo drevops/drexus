@@ -37,9 +37,12 @@ Bring Nexus content model diagrams into your Drupal site
 
 - **Live content model** - Shows the bundles and fields the site has at the moment you open the page, with nothing to export first.
 - **Pending content model** - Draws the config in the sync directory too, so you can check a model before you import it.
+- **Comparison with sync** - Marks what a config import would add, change and remove.
 - **Every bundle type** - Covers content types, vocabularies, media types, paragraph types and block types, with their fields.
 - **Reference map** - Draws each entity reference field as a line between bundles, so you can follow how content links together.
 - **Diagram of 1 bundle** - Opens a bundle with only the bundles around it, from a link in the lists of content types, vocabularies, media types, paragraph types and block types.
+- **Edit links** - Links each bundle and field to its edit form in Drupal, when you have access to the form.
+- **Saved layout** - Keeps your arrangement of the diagram on the site, for everyone who can view it.
 - **Annotations from modules** - Draws the events, APIs, callbacks and computed fields that your modules add through a hook.
 - **Dark mode** - Matches the light or dark mode of a [supported admin theme](#dark-mode).
 - **Library install command** - Downloads the pinned Nexus release and checks its checksum before it extracts the files.
@@ -135,27 +138,34 @@ Download `nexus-1.2.0.tar.gz` from [Nexus releases](https://github.com/drevops/n
 
 ## Config source
 
-The diagram shows the content model from 1 of 2 config sources. Pick the source with the **Active** and **Sync** links on the page:
+The diagram shows the content model from 1 of 2 config sources, or compares them. Pick what to draw with the links on the page:
 
-| Source     | What the diagram shows                                            | Address                            |
-|------------|-------------------------------------------------------------------|------------------------------------|
-| **Active** | The content model that the site uses now. This is the default     | `/admin/reports/nexus`             |
-| **Sync**   | The config in the sync directory, which a config import would use | `/admin/reports/nexus?source=sync` |
+| Link                  | What the diagram shows                                            | Address                               |
+|-----------------------|-------------------------------------------------------------------|---------------------------------------|
+| **Active**            | The content model that the site uses now. This is the default     | `/admin/reports/nexus`                |
+| **Sync**              | The config in the sync directory, which a config import would use | `/admin/reports/nexus?source=sync`    |
+| **Compare with sync** | What a config import would add, change and remove                 | `/admin/reports/nexus?source=compare` |
 
-For **Sync**, a warning on the page says that the model isn't live, and the diagram's title starts with "Sync:". Both sources need the same permission, **View the content model diagram**.
+For **Sync**, a warning on the page says that the model isn't live, and the diagram's title starts with "Sync:". All 3 links need the same permission, **View the content model diagram**.
 
-Drexus shows an error message in place of the **Active** diagram in these cases:
+Drexus shows an error message in place of the **Active** diagram and the comparison in these cases:
 
 - The site has no content types, vocabularies, media types, paragraph types or block types.
 - A content model config object is corrupt, or holds a value that JSON can't hold, such as text with invalid UTF-8. The message names the object, and the site log has the error.
 
-Drexus shows an error message in place of the **Sync** diagram in these cases:
+Drexus shows an error message in place of the **Sync** diagram and the comparison in these cases:
 
 - The site has no `$settings['config_sync_directory']` in `settings.php`.
 - The sync directory is missing, unreadable or has no content types, vocabularies, media types, paragraph types or block types.
 - A content model file is empty or can't be read. The message names the file, and the site log has the error.
 
 Drexus reads the files as they are. Modules such as Config Split can change the config during an import, and the diagram doesn't show those changes.
+
+### Compare with sync
+
+Before a config import, open **Compare with sync** to see what the import would do to the content model. The diagram marks each bundle, field and reference that the import would add, change or remove. The **Changes** panel lists them by bundle. When both sources hold the same model, the panel says **No changes**.
+
+To return to the plain diagram of the active config, click **Stop comparing**.
 
 ## Diagram of 1 bundle
 
@@ -178,6 +188,30 @@ References work as in the full diagram, with these details:
 - A reference field with no target bundles can point at any bundle of its type. Nexus draws it to an "Any" box, and Drexus doesn't follow it in either direction.
 - A Paragraphs field can exclude the paragraph types in its list. Drexus follows it to every other paragraph type.
 - A reference can lead to a bundle beyond the depth. Nexus draws that bundle under a label made from its machine name, without its configured fields.
+
+## Edit links
+
+To open the Drupal form of a bundle or field from the diagram:
+
+1. Click **Edit** in the diagram's toolbar.
+2. Click the bundle or field. The **Inspector** panel opens with a link at the top, such as **Edit content type** or **Edit field settings**.
+3. Click the link. The form opens in a new tab.
+
+The link appears only when you have access to the form. Field forms also need the Field UI module. The links edit the active config, so the **Sync** diagram has none.
+
+Editing the diagram itself leaves the site as it is. Only the Drupal form changes the content model.
+
+## Saved layout
+
+Nexus arranges the diagram by itself. To keep your own arrangement, you need the **Save the content model diagram layout** and **View the content model diagram** permissions:
+
+1. Open the **Active** diagram and click **Edit** in its toolbar.
+2. Drag the bundles and fields to where you want them.
+3. Click **Save layout** above the diagram. The page reloads with a message that the layout has been saved.
+
+The saved layout applies to everyone who views the **Active** diagram, the **Sync** diagram or the comparison. The [diagram of 1 bundle](#diagram-of-1-bundle) keeps the arrangement of Nexus. When the content model changes, Nexus finds a place for each new bundle and field, and the others stay where you saved them.
+
+To return to the arrangement of Nexus, click **Reset layout** and confirm. Drexus stores the layout in the site's database, so a config export leaves it out. Uninstalling Drexus deletes it.
 
 ## Dark mode
 
@@ -244,7 +278,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for local development, building the site,
 
 ## Security
 
-The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. The permission covers the config sync directory too, which can hold a content model that isn't live yet. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. The dependencies, own UUIDs and third-party settings of config objects stay on the server. A field's default value reaches the page whole, so it can hold the UUID of the content that it points to. The annotations that modules add reach the page too, so keep secrets such as API keys out of them. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes. It shows any HTML in an annotation as text.
+The diagram page shows every bundle and field with its descriptions and default values, so its permission is marked as restricted. The permission covers the config sync directory too, which can hold a content model that isn't live yet. The **Save the content model diagram layout** permission lets a role change the arrangement of the diagram for every viewer. Drexus accepts only node ids and coordinates for it. Drexus passes the site name and the config keys that Nexus reads to the page in `drupalSettings`, which Drupal encodes as JSON. The dependencies, own UUIDs and third-party settings of config objects stay on the server. A field's default value reaches the page whole, so it can hold the UUID of the content that it points to. The annotations that modules add reach the page too, so keep secrets such as API keys out of them. Nexus draws the diagram inside a shadow root on the page. It shows field help text and bundle descriptions with basic formatting only, and drops every other tag, as [Nexus privacy and security](https://github.com/drevops/nexus/blob/main/docs/privacy-and-security.md) describes. It shows any HTML in an annotation as text.
 
 The `drexus:install-library` command is the only part of Drexus that downloads anything, and no page or form can start it. It accepts only the Nexus release that Drexus pins.
 

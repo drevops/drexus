@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\drexus\FunctionalJavascript;
 
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -110,6 +112,153 @@ class DiagramFunctionalJavascriptTest extends DrexusFunctionalJavascriptTestBase
     $this->assertStringContainsString('Video', $references);
     $this->assertStringNotContainsString('Quote', $references);
     $this->createAutoScreenshot();
+  }
+
+  /**
+   * Tests that Nexus marks what a config import would change.
+   */
+  public function testCompare(): void {
+    // The computed field of this module would count as removed if only 1 side
+    // had it.
+    $this->container->get('module_installer')->install(['drexus_test']);
+    $active = $this->container->get('config.storage');
+    $sync = $this->container->get('config.storage.sync');
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
+
+    foreach (['field_changed', 'field_removed'] as $name) {
+      $this->createTextField($name);
+    }
+
+    foreach (['node.type.', 'field.'] as $prefix) {
+      foreach ($active->listAll($prefix) as $name) {
+        $sync->write($name, $active->read($name) ?: []);
+      }
+    }
+
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model']));
+    $this->drupalGet('admin/reports/nexus');
+    $this->clickLink('Compare with sync');
+
+    $changes = 'document.querySelector("[data-drexus-diagram]").shadowRoot?.querySelector("#changes")';
+    $this->assertJsCondition($changes . '?.querySelector(".changes-empty")?.textContent.startsWith("No changes.")', 20000);
+
+    $changed = $sync->read('field.field.node.article.field_changed');
+    $sync->write('field.field.node.article.field_changed', ['label' => 'New label'] + $changed);
+    $sync->write('field.field.node.article.field_added', ['field_name' => 'field_added', 'label' => 'Added'] + $changed);
+    $sync->write('field.storage.node.field_added', ['field_name' => 'field_added'] + $sync->read('field.storage.node.field_changed'));
+    $sync->write('node.type.event', ['name' => 'Event']);
+    $sync->delete('field.field.node.article.field_removed');
+    $this->getSession()->reload();
+
+    $this->assertJsCondition($changes . '?.querySelector("[data-change-id]") != null', 20000);
+    $rows = $this->getSession()->evaluateScript('Object.fromEntries([...' . $changes . '.querySelectorAll("[data-change-id]")].map((row) => [row.dataset.changeId, row.dataset.change]))');
+    // Nexus adds base fields to the new content type.
+    $rows = array_filter($rows, static fn(string $id): bool => !str_starts_with($id, 'field:node.event:'), ARRAY_FILTER_USE_KEY);
+    ksort($rows);
+    $this->assertSame([
+      'field:node.article:field_added' => 'added',
+      'field:node.article:field_changed' => 'changed',
+      'field:node.article:field_removed' => 'removed',
+      'node.event' => 'added',
+    ], $rows);
+    $this->assertSame('Compared with Sync directory', $this->getSession()->evaluateScript($changes . '.querySelector(".changes__source").textContent'));
+    $this->createAutoScreenshot();
+  }
+
+  /**
+   * Tests that the Inspector links a bundle and a field to their forms.
+   */
+  public function testEditLinks(): void {
+    $this->container->get('module_installer')->install(['field_ui']);
+    $this->drupalCreateContentType(['type' => 'article', 'name' => 'Article']);
+    $this->createTextField('field_subtitle');
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model', 'administer content types', 'administer node fields']));
+
+    $this->drupalGet('admin/reports/nexus');
+    $this->waitForNode('node.article');
+
+    $root = 'document.querySelector("[data-drexus-diagram]").shadowRoot';
+    $link = $root . '.querySelector("#inspector [data-host-link]")';
+    $this->getSession()->executeScript($root . '.querySelector("#mode-build").click()');
+
+    $expected = [
+      'node.article' => ['Edit content type', '/admin/structure/types/manage/article'],
+      'field:node.article:field_subtitle' => ['Edit field settings', '/admin/structure/types/manage/article/fields/node.article.field_subtitle'],
+    ];
+
+    foreach ($expected as $id => [$label, $path]) {
+      $this->getSession()->executeScript(sprintf('window.__nexus.cy.getElementById("%s").emit("tap")', $id));
+      $this->assertJsCondition(sprintf('%s?.textContent.trim() === "%s"', $link, $label));
+      $this->assertStringEndsWith($path, $this->getSession()->evaluateScript($link . '.href'));
+      $this->createAutoScreenshot();
+    }
+
+    $this->drupalGet($path);
+    $this->assertSession()->fieldValueEquals('label', 'field_subtitle');
+  }
+
+  /**
+   * Tests that a saved layout outlives a change of the content model.
+   */
+  public function testSaveLayout(): void {
+    foreach (['article' => 'Article', 'page' => 'Page'] as $type => $name) {
+      $this->drupalCreateContentType(['type' => $type, 'name' => $name]);
+    }
+
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model', 'save nexus diagram layout']));
+    $this->drupalGet('admin/reports/nexus');
+    $this->waitForNode('node.page');
+
+    $this->getSession()->executeScript('window.__nexus.cy.getElementById("node.article").position({ x: -1234, y: 567 })');
+    $this->getSession()->getPage()->pressButton('Save layout');
+    $this->assertTrue($this->assertSession()->waitForText('The layout of the diagram has been saved.'));
+    $this->waitForNode('node.page');
+    $saved = $this->positions();
+    $this->assertSame(['x' => -1234, 'y' => 567], $saved['node.article']);
+
+    // The model changes after the layout was saved.
+    $this->drupalCreateContentType(['type' => 'event', 'name' => 'Event']);
+    $this->container->get('entity_type.manager')->getStorage('node_type')->load('page')->delete();
+    $this->createTextField('field_new');
+
+    $this->drupalLogin($this->drupalCreateUser(['view nexus content model']));
+    $this->drupalGet('admin/reports/nexus');
+    $this->waitForNode('node.event');
+    $positions = $this->positions();
+
+    $this->assertArrayHasKey('field:node.article:field_new', $positions);
+    $this->assertArrayNotHasKey('node.page', $positions);
+    $kept = array_intersect_key($saved, $positions);
+    $this->assertArrayHasKey('node.article', $kept);
+    $this->assertEquals($kept, array_intersect_key($positions, $kept));
+    $this->createAutoScreenshot();
+  }
+
+  /**
+   * Creates a text field on the article content type.
+   */
+  protected function createTextField(string $name): void {
+    FieldStorageConfig::create(['field_name' => $name, 'entity_type' => 'node', 'type' => 'string'])->save();
+    FieldConfig::create(['field_name' => $name, 'entity_type' => 'node', 'bundle' => 'article'])->save();
+  }
+
+  /**
+   * Waits until Nexus has drawn a node.
+   */
+  protected function waitForNode(string $id): void {
+    $this->assertJsCondition(sprintf('window.__nexus?.cy.getElementById("%s").nonempty()', $id), 20000);
+  }
+
+  /**
+   * Returns the rounded position of each entity and field on the canvas.
+   *
+   * @return array<string, array{x: int, y: int}>
+   *   The positions, keyed by node id.
+   */
+  protected function positions(): array {
+    $script = 'Object.fromEntries(window.__nexus.cy.nodes("[group=\"entity\"], [group=\"field\"]").map((node) => [node.id(), { x: Math.round(node.position("x")), y: Math.round(node.position("y")) }]))';
+
+    return $this->getSession()->evaluateScript($script);
   }
 
   /**

@@ -2,3 +2,6 @@ view nexus content model:
   title: 'View the content model diagram'
   description: 'Exposes the label, description, settings and default value of every bundle and field, in the active config and in the config sync directory.'
   restrict access: true
+save nexus diagram layout:
+  title: 'Save the content model diagram layout'
+  description: 'Save and reset where the diagram draws each bundle and field, for everyone who can view it. Also needs the "View the content model diagram" permission.'

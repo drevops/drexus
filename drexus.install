@@ -1,0 +1,17 @@
+<?php
+
+/**
+ * @file
+ * Install, update and uninstall functions for the Drexus module.
+ */
+
+declare(strict_types=1);
+
+use Drupal\drexus\DiagramLayout;
+
+/**
+ * Implements hook_uninstall().
+ */
+function drexus_uninstall(): void {
+  \Drupal::keyValue(DiagramLayout::COLLECTION)->deleteAll();
+}

@@ -29,6 +29,24 @@
   min-height: 30rem;
 }
 
+.drexus-layout {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin: 0 0 1rem;
+}
+
+.drexus-layout p,
+.drexus-layout .form-actions {
+  margin: 0;
+}
+
+.drexus-layout ~ .drexus-diagram {
+  /* The form takes 1 more row above the diagram. */
+  height: calc(100dvh - 21rem);
+}
+
 .drexus-depth ~ .drexus-diagram {
   /* The scope and the depth links take 2 more rows above the diagram. */
   height: calc(100dvh - 22.5rem);
