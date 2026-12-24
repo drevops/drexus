@@ -244,7 +244,37 @@ class DiagramControllerUnitTest extends UnitTestCase {
       'empty file' => [[], 'The file is missing, empty or does not hold a YAML mapping.'],
       'deleted file' => [FALSE, 'The file is missing, empty or does not hold a YAML mapping.'],
       'value that JSON cannot hold' => [['name' => NAN], 'Inf and NaN cannot be JSON encoded'],
+      // The name is the 6th level of drupalSettings in a comparison.
+      'nested too deep for a comparison' => [['name' => static::nestedArray(508)], 'Maximum stack depth exceeded'],
     ];
+  }
+
+  /**
+   * Tests that a comparison sends the deepest config that the reader accepts.
+   */
+  public function testCompareDepth(): void {
+    $this->setUpContainer();
+
+    $sync = ['node.type.article' => ['name' => static::nestedArray(507)]];
+    $build = $this->controller($this->mockStorage(self::MODEL), fn(): StorageInterface => $this->mockStorage($sync))->diagram(new Request(['source' => 'compare']));
+
+    $this->assertNotFalse(json_encode($build['diagram']['#attached']['drupalSettings']));
+  }
+
+  /**
+   * Returns an array with the given number of levels.
+   *
+   * @return array<int, mixed>
+   *   The array.
+   */
+  protected static function nestedArray(int $levels): array {
+    $nested = [];
+
+    for ($level = 1; $level < $levels; $level++) {
+      $nested = [$nested];
+    }
+
+    return $nested;
   }
 
   /**
@@ -693,11 +723,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
   public static function dataProviderInvalidJsonAnnotations(): array {
     // The label is the 6th level of drupalSettings, so an array of 508 levels
     // ends 1 level over the limit of 512.
-    $deep = [];
-
-    for ($level = 1; $level < 508; $level++) {
-      $deep = [$deep];
-    }
+    $deep = static::nestedArray(508);
 
     return [
       'invalid UTF-8' => [substr('Café', 0, 4), 'Malformed UTF-8 characters, possibly incorrectly encoded'],
