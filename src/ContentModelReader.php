@@ -326,7 +326,8 @@ class ContentModelReader {
     }
 
     $picked = $this->pick($data, $keys);
-    $error = SettingsJson::error(['config' => [$name => $picked]]);
+    // A comparison nests config deeper than a single source does.
+    $error = SettingsJson::error(['compare' => ['config' => [$name => $picked]]]);
 
     if ($error !== NULL) {
       throw new StorageException($error);
