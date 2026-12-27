@@ -91,7 +91,7 @@ To pin a newer Nexus release, follow these steps:
 
 1. In `composer.dev.json`, change the version in `version`, `url` and `require-dev`. Set `shasum` to the SHA-1 sum of the new archive.
 2. Make the same changes to the package in the "Install the Nexus library" section of `README.md`. Change every other Nexus version in that section too.
-3. In `src/NexusLibrary.php`, set `VERSION` to the new version. Set `SHA256` to the SHA-256 digest of the same archive, which Nexus publishes in the release's `nexus-<version>.sha256` file.
+3. In `src/NexusLibrary.php`, set `VERSION` to the new version. Set `SHA256` to the SHA-256 digest of the same archive, which Nexus publishes in the release's `nexus-<version>.sha256` file. Set the checksum in the "Install by hand" section of `README.md` to the same digest.
 4. Raise `MINIMUM_VERSION` only when Drexus stops working with older releases. Change the minimum that `README.md` states to match.
 5. Compare the file extensions in the new archive with `NexusLibrary::EXTENSIONS`. Add an extension only when the release needs it, because the installer rejects an archive with any other file.
 6. Run `ahoy assemble`, so the tests use the new library. Then run `ahoy start` and `ahoy provision`, because `assemble` replaces the site.
