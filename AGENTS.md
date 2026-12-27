@@ -4,11 +4,11 @@ This file provides guidance to AI agents when working with code in this reposito
 
 ## Overview
 
-Drexus (`drexus`) is a Drupal module. The project provides a complete development environment with CI configuration, testing setup, and deployment automation for publishing to Drupal.org.
+Drexus (`drexus`) is a Drupal module that draws a site's content model as a diagram on an administration page, with the Nexus JavaScript library. The repository also holds the development environment, the tests, the CI configuration and the deployment to Drupal.org.
 
 ## Development Commands
 
-**HARD RULE - use the provided command wrappers, never the tool binaries directly.** When `ahoy` exposes a command for a task, use that command; do not call the underlying binary directly. Each wrapper runs the tool where CI runs it, in `build/` for most tools, with the config, plugins, and environment that CI uses, so a raw invocation from the repository root silently diverges from CI - it can pass locally while CI fails (or vice versa), or crash outright when a relative path resolves against the wrong directory. If no wrapped command covers what you need, extend the `ahoy` target rather than making a one-off raw call; if that is not feasible, stop and ask.
+**HARD RULE - use the provided command wrappers, never the tool binaries directly.** When `ahoy` exposes a command for a task, use that command and never the underlying binary. Each wrapper runs the tool where CI runs it, in `build/` for most tools, with the config, plugins and environment of CI. A raw invocation from the repository root can pass locally while CI fails, or the other way around. It can also crash when a relative path resolves against the wrong directory. If no wrapped command covers what you need, extend the `ahoy` target. If that isn't feasible, stop and ask.
 
 **HARD RULE - never modify `scripts/eddy-tooling`.** It comes from Eddy as-is, and a scaffold update replaces it with the release's copy. To change what a tooling command does, declare a patch for the `drevops/eddy-tooling` package in a `composer.dev.json` in the project root. To hold the project on other tooling releases, change the constraint in `scripts/.eddy-tooling-version`, which the first run of `scripts/eddy-tooling` writes, and commit the file.
 
@@ -33,6 +33,8 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 - `ahoy start` - Start development server
 - `ahoy stop` - Stop development server
 - `ahoy provision` - Provision Drupal site
+- `ahoy debug` - Restart the development server with XDebug step-debugging (aliases: `ahoy debug-on`, `ahoy xdebug`, `ahoy xdebug-on`)
+- `ahoy eject <file>` - Copy a tooling configuration file into the project root, to change it there
 - `ahoy reset` - Clean build directory, logs and installed tooling (aliases: `ahoy delete`, `ahoy destroy`)
 
 ### Code Quality
@@ -65,15 +67,18 @@ Run each tool through its `ahoy` wrapper, never the binary directly:
 
 **Key Directories:**
 - `src/` - Extension source code (controller, forms, content model classes, hooks, commands and the library installer)
+- `js/` - `drexus.js`, the behavior that mounts Nexus. `drexus.test.js` holds its Jest tests
+- `css/` - Styles of the diagram page
 - `tests/src/` - PHPUnit tests (Unit/, Kernel/, Functional/, FunctionalJavascript/) and the traits they share (Traits/)
 - `build/` - Assembled Drupal codebase (symlinked extension)
 - `vendor/` - The installed `drevops/eddy-tooling` package, whose commands (`vendor/bin/eddy-*`) assemble, start, provision and deploy the extension. Not committed and not part of the extension
 - `scripts/eddy-tooling` - Installs the tooling package into `vendor/`, from the releases that the constraint in `scripts/.eddy-tooling-version` allows, and records the newest release there when the file is missing. The command wrappers and CI run it before the tooling commands
-- `scripts/` - Custom lifecycle hooks: post-assemble (`assemble-*.sh`), post-provision (`provision-*.sh`), post-start (`start-*.sh`), and pre-stop (`stop-*.sh`). Run automatically during each phase in lexicographic order; non-zero exit aborts the parent. Excluded from distribution archives via `.gitattributes`
+- `scripts/` - Custom lifecycle hooks: post-assemble (`assemble-*.sh`), post-provision (`provision-*.sh`), post-start (`start-*.sh`) and pre-stop (`stop-*.sh`). They run automatically during each phase in lexicographic order, and a script that fails stops the command that ran it. `.gitattributes` keeps the directory out of distribution archives
 
 ## Architecture
 
 - **Content model page**: `src/Controller/DiagramController.php` serves `/admin/reports/nexus` (permission `view nexus content model`). `src/ContentModelReader.php` reads the bundle and field config from the active config storage, or from core's `config.storage.sync` service for `?source=sync`. It keeps the keys listed in `ContentModelReader::KEYS`, those that the Nexus parser reads, and the controller passes them to the page in `drupalSettings.drexus`. For a theme listed in `DiagramController::DARK_MODE_CLASSES`, it also passes the theme's dark mode classes as `darkModeClasses`. When the selected source has no complete model to draw, the page shows a message and no diagram element. It also passes `installCommand`, the command that `js/drexus.js` names when the Nexus library didn't load
+- **JSON check**: `src/SettingsJson.php` reports settings that JSON can't hold, because 1 such value empties `drupalSettings` for the whole page. The reader checks each config object with it and shows a message that names the object. The controller checks the annotations and leaves them out when the check fails
 - **Nexus embed**: `js/drexus.js` calls `Nexus.mount()` on the page's `[data-drexus-diagram]` element. With `darkModeClasses`, it sets the `theme` option to `dark` or `light` from the classes on `<html>`, and without it Nexus picks its own theme. The `drexus/nexus` library loads the Nexus release from `/libraries/nexus/dist/nexus.js`, which the module doesn't ship
 - **Diagram of 1 bundle**: `DiagramController::bundleDiagram()` serves `/admin/reports/nexus/{entity_type}/{bundle}` with the same permission, and takes a `depth` of 1 to 3 and `source`. `src/ContentModelGraph.php` follows references the way that the Nexus parser resolves them, and returns only the config in reach. It resolves a negated Paragraphs selection from the whole model, because Nexus would resolve it from the filtered config. `src/AnnotationScope.php` leaves out the annotations of other bundles. `src/Hook/EntityOperationHooks.php` adds the **Content model** operation to the bundles of each type in `ContentModelReader::BUNDLE_PREFIXES`
 - **Comparison with sync**: For `?source=compare`, the controller reads both sources and passes the sync config as the `compare` setting. `js/drexus.js` gives it to `compareConfig()` of the mounted Nexus, with the same annotations as the active config, because a computed field on 1 side only counts as a change
@@ -133,7 +138,7 @@ To change a file, run `ahoy eject <file>` to copy the tooling's version into the
 
 - **CSpell**: Spell checking across the codebase (project words in `.cspell-project-words.txt`, which the tooling supplies until the project ejects it)
 - **PHPCS**: Drupal, DrupalPractice, DrevOps and PHPCompatibility standards
-- **PHPStan**: Static analysis with Drupal extensions (baseline at `phpstan-baseline.neon`)
+- **PHPStan**: Static analysis with Drupal extensions, which reads the baseline in `phpstan-baseline.neon` when the project root has one
 - **Rector**: Automated refactoring and deprecation fixes
 - **Twig CS Fixer**: Twig template formatting
 - **Composer Normalize**: Key order and formatting of the extension's `composer.json`, through the `ergebnis/composer-normalize` plugin installed in `build/`
@@ -148,6 +153,7 @@ To change a file, run `ahoy eject <file>` to copy the tooling's version into the
   - Drupal 12 on PHP 8.5
 - **Automated deployment**: Mirror to Drupal.org after CI passes, for branches and for version tags on the default branch and the major branches. Version tags deploy through the `release` environment, with required reviewers, and the default branch and the `.x` branches through `canary`. Both environments hold the `DEPLOY_*` secrets and allow only the default branch and the major branches, so pull request jobs can't read them
 - **Audit**: `.github/workflows/audit.yml` uploads OpenSSF Scorecard, CodeQL and Semgrep results to code scanning
+- **Dependency updates**: Renovate updates the actions and container images of the workflows, from the rules in `renovate.json`. It leaves major updates out and merges the other updates by itself, apart from container images, the OpenSSF Scorecard action and the actions of `assign-author.yml`, `deploy.yml` and `draft-release-notes.yml`. `tests/src/Unit/RenovateConfigUnitTest.php` tests the rule for container images
 - **Release notes**: `.github/workflows/draft-release-notes.yml` keeps a draft release with the merged pull requests, through Release Drafter (config at `.github/release-drafter.yml`)
 - **Pull request assignment**: `.github/workflows/assign-author.yml` assigns each pull request without an assignee to its author
 - **Pull request template**: `.github/PULL_REQUEST_TEMPLATE.md` prefills the description of a new pull request

@@ -34,7 +34,7 @@ Never modify `scripts/eddy-tooling`, by hand or with AI. It comes from Eddy. A s
 
 To pick up a newer release that the constraint allows, remove `vendor/` and build again.
 
-The assembled codebase goes in the `build` directory, with the extension's files symlinked into the Drupal site. Before the assemble command replaces an earlier build, it stops the PHP server that serves that build.
+The assembled codebase goes in the `build` directory, with the extension's files symlinked into the Drupal site. The build also installs the Nexus release that `composer.dev.json` pins. To pin another release, follow [Update Nexus](AGENTS.md#update-nexus). Before the assemble command replaces an earlier build, it stops the PHP server that serves that build.
 
 The `build` command is a wrapper for 3 commands that each run 1 stage:
 
@@ -148,12 +148,13 @@ With XDebug on, every request starts a debug session, so a browser extension tha
 ## Coding standards
 
 The following tools check the codebase. The `drevops/eddy-tooling` package supplies the configuration file of each tool and copies it into the build. A file in the project root replaces the tooling's copy as a whole:
+
 - PHPCS checks PHP code against the `Drupal`, `DrupalPractice`, `DrevOps` and `PHPCompatibility` standards.
 - PHPStan analyzes PHP code statically.
 - Drupal Rector finds deprecated PHP code and fixes it.
 - Twig CS Fixer checks Twig templates.
 - Composer Normalize checks the key order and formatting of `composer.json`.
-- ESLint checks JavaScript code.
+- ESLint checks JavaScript and YAML code.
 - Stylelint checks CSS code.
 - CSpell checks the spelling.
 
@@ -180,9 +181,9 @@ ahoy lint-fix
 
 ### PHPStan baseline
 
-`phpstan-baseline.neon` in the project root lists the errors that PHPStan ignores. `phpstan.neon` includes it, and Drupal.org GitLab CI reads the same file, so both ignore the same errors.
+A baseline lists the errors that PHPStan ignores. `phpstan.neon` includes `phpstan-baseline.neon` when the project root has that file, and Drupal.org GitLab CI reads it too.
 
-To write every error that PHPStan reports into the baseline, assemble the codebase, then run:
+To write every error that PHPStan reports into a baseline, assemble the codebase, then run:
 
 ```bash
 ahoy phpstan-baseline
@@ -279,13 +280,8 @@ To submit a change:
 1. Fork the repository, or create a branch in it if you have write access.
 2. Make the change and add its tests.
 3. Check the coding standards with `ahoy lint`, and run the tests with `ahoy test`.
-4. Open a pull request against the default branch.
-   The pull request template starts the description with `Closes #`. Add the number of the issue that the change resolves.
+4. Open a pull request against the default branch. The pull request template starts the description with `Closes #`. Add the number of the issue that the change resolves.
 
-CI runs the `Test` workflow, `test.yml`, on the pull request. Its `Test` checks build the site on each Drupal major that the extension supports.
-The `Test` checks run the PHPUnit tests on that site.
-The `Test` checks run the Jest tests.
-The `Lint` checks run the coding standards tools.
-A maintainer merges the pull request after every check passes and the review is done.
+CI runs the `Test` workflow, `test.yml`, on the pull request. Its `Test` checks build the site on each Drupal major that the extension supports, then run the PHPUnit and Jest tests. Its `Lint` checks run the coding standards tools. A maintainer merges the pull request after every check passes and the review is done.
 
 The `Audit` workflow, `audit.yml`, scans the code of the pull request with CodeQL and Semgrep in its `Audit code with CodeQL and Semgrep` check. It uploads OpenSSF Scorecard, CodeQL and Semgrep results to the **Security** tab. On a private repository, the uploads need GitHub Advanced Security.
