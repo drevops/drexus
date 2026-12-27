@@ -50,6 +50,8 @@ class RequirementsHooksUnitTest extends UnitTestCase {
       return;
     }
 
+    $this->assertStringContainsString('follow the steps in the README.md file of Drexus, which check the archive first', (string) $requirement['description']);
+
     foreach ($expected_description as $substring) {
       $this->assertStringContainsString($substring, (string) $requirement['description']);
     }

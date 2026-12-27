@@ -57,7 +57,7 @@ class RequirementsHooks {
     if ($missing !== []) {
       return [
         'value' => count($missing) === count(NexusLibrary::FILES) ? $this->t('Not installed') : $this->t('Incomplete'),
-        'description' => $this->t('The content model diagram needs these missing files: %files. Run %drush or %dr, or extract a <a href=":url">Nexus release</a> archive into the %dir directory.', [
+        'description' => $this->t('The content model diagram needs these missing files: %files. Run %drush or %dr. To install a <a href=":url">Nexus release</a> into the %dir directory by hand, follow the steps in the README.md file of Drexus, which check the archive first.', [
           '%files' => implode(', ', array_map(static fn(string $file): string => '/' . NexusLibrary::DIRECTORY . '/' . $file, $missing)),
           '%drush' => 'drush ' . $command,
           '%dr' => 'vendor/bin/dr ' . $command,
@@ -106,7 +106,7 @@ class RequirementsHooks {
   protected function outdatedStatus(string|\Stringable $value, string $command): array {
     return [
       'value' => $value,
-      'description' => $this->t('Drexus supports Nexus %minimum or later. Run %drush or %dr, or replace the %dir directory with a newer <a href=":url">Nexus release</a>.', [
+      'description' => $this->t('Drexus supports Nexus %minimum or later. Run %drush or %dr. To replace the %dir directory with a newer <a href=":url">Nexus release</a> by hand, follow the steps in the README.md file of Drexus, which check the archive first.', [
         '%drush' => 'drush ' . $command,
         '%dr' => 'vendor/bin/dr ' . $command,
         '%minimum' => NexusLibrary::MINIMUM_VERSION,

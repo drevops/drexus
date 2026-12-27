@@ -47,6 +47,24 @@ class NexusLibraryUnitTest extends UnitTestCase {
   }
 
   /**
+   * Tests that the manual installation checks the archive before extraction.
+   */
+  public function testReadmeManualInstallation(): void {
+    $this->assertSame(1, preg_match('/^#### Install by hand\n(.*?)^## /ms', $this->projectFile('README.md'), $matches));
+    [, $steps] = $matches;
+
+    $command = strpos($steps, 'shasum -a 256 nexus-' . NexusLibrary::VERSION . '.tar.gz');
+    $digest = strpos($steps, '`' . NexusLibrary::SHA256 . '`');
+    $extraction = strpos($steps, 'Extract the archive into `' . NexusLibrary::DIRECTORY . '`');
+
+    $this->assertIsInt($command);
+    $this->assertIsInt($digest);
+    $this->assertIsInt($extraction);
+    $this->assertLessThan($digest, $command);
+    $this->assertLessThan($extraction, $digest);
+  }
+
+  /**
    * Tests that the status report accepts the version that is installed.
    */
   public function testMinimumVersion(): void {

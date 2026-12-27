@@ -134,7 +134,16 @@ Composer puts the library where your `composer.json` maps `type:drupal-library`.
 
 #### Install by hand
 
-Download `nexus-1.3.0.tar.gz` from [Nexus releases](https://github.com/drevops/nexus/releases) and extract it into `libraries/nexus` in your docroot.
+1. Download `nexus-1.3.0.tar.gz` from [Nexus releases](https://github.com/drevops/nexus/releases).
+2. Print the SHA-256 checksum of the archive:
+
+    ```bash
+    shasum -a 256 nexus-1.3.0.tar.gz
+    ```
+
+    Confirm that the checksum is `dedd5aee0275423c9665922dddc2abb550110d34a2b1e5da5c5e82436087dc5f`. If it differs, delete the archive and stop.
+
+3. Extract the archive into `libraries/nexus` in your docroot.
 
 ## Config source
 
