@@ -26,6 +26,12 @@
             "groupSlug": "all"
         },
         {
+            "matchDatasources": ["docker"],
+            "groupName": "container images",
+            "groupSlug": "images",
+            "automerge": false
+        },
+        {
             "matchFileNames": [".github/workflows/assign-author.yml", ".github/workflows/deploy.yml", ".github/workflows/draft-release-notes.yml"],
             "groupName": "deploy workflow actions",
             "groupSlug": "deploy",
