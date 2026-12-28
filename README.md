@@ -38,7 +38,7 @@ Bring Nexus content model diagrams into your Drupal site
 - **Live content model** - Shows the bundles and fields the site has at the moment you open the page, with nothing to export first.
 - **Pending content model** - Draws the config in the sync directory too, so you can check a model before you import it.
 - **Comparison with sync** - Marks what a config import would add, change and remove.
-- **Every bundle type** - Covers content types, vocabularies, media types, paragraph types and block types, with their fields.
+- **Every bundle type** - Covers content types, vocabularies, media types, paragraph types and block types with their fields, and the fields of user accounts.
 - **Reference map** - Draws each entity reference field as a line between bundles, so you can follow how content links together.
 - **Diagram of 1 bundle** - Opens a bundle with only the bundles around it, from a link in the lists of content types, vocabularies, media types, paragraph types and block types.
 - **Edit links** - Links each bundle and field to its edit form in Drupal, when you have access to the form.
@@ -85,9 +85,7 @@ Drush has this command in version 13.7 and later releases of Drush 13. With any 
 vendor/bin/dr drexus:install-library
 ```
 
-Both tools take the same option.
-
-When `libraries/nexus` already exists, the command stops and leaves it as it is. To replace the whole directory, add the `--replace` option, then rebuild the caches so browsers load the new files:
+When `libraries/nexus` already exists, the command stops and leaves it as it is. To replace the whole directory, add the `--replace` option, which both tools take. Then rebuild the caches so browsers load the new files:
 
 ```bash
 drush drexus:install-library --replace
@@ -143,7 +141,10 @@ Composer puts the library where your `composer.json` maps `type:drupal-library`.
 
     Confirm that the checksum is `dedd5aee0275423c9665922dddc2abb550110d34a2b1e5da5c5e82436087dc5f`. If it differs, delete the archive and stop.
 
-3. Extract the archive into `libraries/nexus` in your docroot.
+3. If your docroot already has a `libraries/nexus` directory, delete it.
+4. Extract the archive into `libraries/nexus` in your docroot.
+
+    Confirm that `libraries/nexus/dist/nexus.js` exists. If you replaced an older library, rebuild the caches with `drush cache:rebuild`.
 
 ## Config source
 
@@ -182,7 +183,7 @@ On a large site, open the diagram of 1 bundle to see what it connects to. In the
 
 The diagram shows the bundle and the bundles 1 reference away from it, in both directions. To go further, use the **2 references** and **3 references** links on the page. **Show the full diagram** leads back to every bundle.
 
-The address holds the entity type, the bundle, the depth and the [config source](#config-source):
+The address holds the entity type, the bundle, the depth and the [config source](#config-source), which is **Active** or **Sync**:
 
 | Address                                               | What the diagram shows                                              |
 |-------------------------------------------------------|---------------------------------------------------------------------|
@@ -206,7 +207,7 @@ To open the Drupal form of a bundle or field from the diagram:
 2. Click the bundle or field. The **Inspector** panel opens with a link at the top, such as **Edit content type** or **Edit field settings**.
 3. Click the link. The form opens in a new tab.
 
-The link appears only when you have access to the form. Field forms also need the Field UI module. The links edit the active config, so the **Sync** diagram has none.
+The link appears only when you have access to the form. Field forms also need the Field UI module. The links edit the active config, so the **Sync** diagram has none. During a comparison, Nexus turns **Edit** off until you click **Stop comparing**.
 
 Editing the diagram itself leaves the site as it is. Only the Drupal form changes the content model.
 
