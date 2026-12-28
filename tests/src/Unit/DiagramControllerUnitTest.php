@@ -331,7 +331,7 @@ class DiagramControllerUnitTest extends UnitTestCase {
   }
 
   /**
-   * Tests that a sync storage that can't be built gives a message.
+   * Tests that an undefined sync directory gives a message.
    */
   public function testUndefinedSyncDirectory(): void {
     $logger_factory = $this->createMock(LoggerChannelFactoryInterface::class);
