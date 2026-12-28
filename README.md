@@ -161,13 +161,13 @@ For **Sync**, a warning on the page says that the model isn't live, and the diag
 Drexus shows an error message in place of the **Active** diagram and the comparison in these cases:
 
 - The site has no content types, vocabularies, media types, paragraph types or block types.
-- A content model config object is corrupt, or holds a value that JSON can't hold, such as text with invalid UTF-8. The message names the object, and the site log has the error.
+- A content model config object is empty or corrupt, or holds a value that JSON can't hold, such as text with invalid UTF-8. The message names the object, and the site log has the error.
 
 Drexus shows an error message in place of the **Sync** diagram and the comparison in these cases:
 
 - The site has no `$settings['config_sync_directory']` in `settings.php`.
 - The sync directory is missing, unreadable or has no content types, vocabularies, media types, paragraph types or block types.
-- A content model file is empty or can't be read. The message names the file, and the site log has the error.
+- A content model file is empty, can't be read or holds a value that JSON can't hold. The message names the file, and the site log has the error.
 
 Drexus reads the files as they are. Modules such as Config Split can change the config during an import, and the diagram doesn't show those changes.
 
